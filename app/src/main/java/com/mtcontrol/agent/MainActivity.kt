@@ -121,9 +121,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun handleWakeCommandIntent(source: Intent?) {
         val command = source?.getStringExtra(WakeWordService.EXTRA_WAKE_COMMAND)?.trim().orEmpty()
+        source?.removeExtra(WakeWordService.EXTRA_WAKE_COMMAND)
+        if (WakeWordService.isRunning) stopService(Intent(this, WakeWordService::class.java))
         if (command.isNotBlank()) {
-            source?.removeExtra(WakeWordService.EXTRA_WAKE_COMMAND)
-            executeCommand(command)
+            Handler(Looper.getMainLooper()).postDelayed({ executeCommand(command) }, 300L)
         }
     }
 
@@ -189,6 +190,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun startListening() {
+        if (WakeWordService.isRunning) {
+            stopService(Intent(this, WakeWordService::class.java))
+            toast("Background listener stopped. Tap the microphone again to speak.")
+            return
+        }
         if (OfflineSpeechEngine.isListening) {
             OfflineSpeechEngine.stop()
             talkButton.text = "●  TAP TO SPEAK"
@@ -658,7 +664,7 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     override fun onDestroy() {
-        OfflineSpeechEngine.stop()
+        if (!WakeWordService.isRunning) OfflineSpeechEngine.stop()
         tts?.stop(); tts?.shutdown()
         super.onDestroy()
     }
