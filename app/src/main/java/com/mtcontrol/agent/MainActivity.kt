@@ -20,6 +20,10 @@ import android.view.Gravity
 import android.view.View
 import android.widget.*
 import java.util.Locale
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private val bg = Color.rgb(7, 12, 24)
@@ -30,6 +34,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var statusView: TextView
     private lateinit var transcriptView: TextView
     private lateinit var talkButton: TextView
+    private lateinit var messageInput: EditText
+    private val conversationHistory = mutableListOf<String>()
     private var speech: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
@@ -65,12 +71,24 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         nameView = card("ASSISTANT IDENTITY", "Choose a name to get started")
         root.addView(nameView)
         root.addView(actionButton("SET / CHANGE ASSISTANT NAME", Color.rgb(35, 57, 83)) { nameDialog() })
+        root.addView(actionButton("CONNECT AI BRAIN  •  GEMINI", Color.rgb(35, 57, 83)) { apiKeyDialog() })
 
         root.addView(label("VOICE CONSOLE", 11, cyan, true).apply { setPadding(0, 24, 0, 8) })
         talkButton = actionButton("●  TAP TO SPEAK", cyan) { startListening() }
         root.addView(talkButton, marginTop(4))
         transcriptView = card("CONVERSATION", "Your voice command and the agent response will appear here.")
         root.addView(transcriptView, marginTop(12))
+        messageInput = EditText(this).apply {
+            hint = "Type a message or command…"
+            setTextColor(Color.WHITE); setHintTextColor(muted)
+            setPadding(16, 14, 16, 14)
+            setBackgroundColor(panel)
+        }
+        root.addView(messageInput, marginTop(12))
+        root.addView(actionButton("SEND TO AI  ➤", cyan) {
+            val text = messageInput.text.toString().trim()
+            if (text.isNotEmpty()) { messageInput.setText(""); executeCommand(text) }
+        }, marginTop(8))
         root.addView(label("QUICK COMMANDS", 11, cyan, true).apply { setPadding(0, 22, 0, 8) })
         root.addView(actionButton("OPEN YOUTUBE", Color.rgb(35, 57, 83)) { executeCommand("YouTube kholo") })
         root.addView(actionButton("SCROLL DOWN", Color.rgb(35, 57, 83)) { executeCommand("scroll down") })
@@ -140,63 +158,140 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun executeCommand(raw: String) {
-        val originalCommand = raw.trim()
         val name = getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("assistant_name", null)
         if (name.isNullOrBlank()) {
             nameDialog()
-            respond("Pehle apne assistant ka naam save kar dijiye.")
+            respond("Pehle apne assistant ka naam save kijiye.")
             return
         }
-        val wakePrefix = Regex("^" + Regex.escape(name) + "[\\s,.:;!?-]*", RegexOption.IGNORE_CASE)
-        val command = wakePrefix.replaceFirst(originalCommand, "").trim().ifBlank { originalCommand }
-        transcriptView.text = "YOU\n$originalCommand\n\n$name\nWorking…"
-        val c = command.lowercase(Locale.ROOT)
+        val key = getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("gemini_api_key", null)
+        if (key.isNullOrBlank()) {
+            transcriptView.text = "YOU\\n$raw\\n\\n$name\\nAI model connect karna baaki hai."
+            respond("Mujhe AI brain se connect karne ke liye Connect AI Brain button mein Gemini API key add karni hogi. Tab main normal baat ka jawab bhi de sakunga aur commands ka matlab samajh sakunga.")
+            return
+        }
+        val wakePrefix = Regex("^" + Regex.escape(name) + "[\\\\s,.:;!?-]*", RegexOption.IGNORE_CASE)
+        val clean = wakePrefix.replaceFirst(raw.trim(), "").trim().ifBlank { raw.trim() }
+        transcriptView.text = "YOU\\n$raw\\n\\n$name\\nThinking…"
+        statusView.text = "AI MODEL\\nThinking…"
+        Thread {
+            try {
+                val history = conversationHistory.takeLast(8).joinToString("\\n")
+                val instruction = """
+You are the conversational voice assistant inside MT CONTROL, a personal Android phone assistant.
+Understand Hindi, English and Hinglish. Reply naturally in the same language style as the user.
+Use recent conversation context. If the user asks what a voice assistant is, explain it simply.
+You may request only one supported action when the user clearly asks for a phone task.
+Return ONLY valid JSON with keys: reply (string), action (one of NONE, GOOGLE_SEARCH, YOUTUBE_SEARCH, OPEN_APP, OPEN_URL, SET_VOLUME, SCROLL_DOWN, SCROLL_UP, BACK, HOME), query (string), app (string), url (string), percent (integer).
+For ordinary questions/conversation set action=NONE and answer helpfully in reply.
+For Google search set action=GOOGLE_SEARCH and query to concise search terms.
+For YouTube music/video request set action=YOUTUBE_SEARCH and query to the requested title/topic.
+For app opening set action=OPEN_APP and app to the app name.
+For volume set action=SET_VOLUME and percent 0-100.
+For scroll/back/home use the matching action.
+Never claim an action succeeded; reply should say what you are about to do or what you understood. Never invent web search results. Do not request or perform sending messages, calls, purchases, payments, deleting data, changing security settings or other sensitive actions; explain that the user must do those manually and confirm any consequential action.
+Recent conversation:
+$history
+User: $clean
+""".trimIndent()
+                val body = JSONObject()
+                    .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", instruction)))))
+                    .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("temperature", 0.35))
+                val connection = (URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + Uri.encode(key)).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 20000
+                    readTimeout = 30000
+                    doOutput = true
+                    setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                }
+                connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val responseText = stream.bufferedReader().use { it.readText() }
+                connection.disconnect()
+                if (code !in 200..299) throw IllegalStateException("AI service error $code: " + responseText.take(300))
+                val modelText = JSONObject(responseText).getJSONArray("candidates")
+                    .getJSONObject(0).getJSONObject("content").getJSONArray("parts")
+                    .getJSONObject(0).getString("text")
+                val result = JSONObject(modelText.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim())
+                val reply = result.optString("reply", "Main aapki baat samajh raha hoon.")
+                val action = result.optString("action", "NONE").uppercase(Locale.ROOT)
+                val query = result.optString("query", clean)
+                val app = result.optString("app", "")
+                val url = result.optString("url", "")
+                val percent = result.optInt("percent", -1)
+                runOnUiThread {
+                    conversationHistory.add("User: $clean")
+                    conversationHistory.add("Assistant: $reply")
+                    if (conversationHistory.size > 20) conversationHistory.subList(0, conversationHistory.size - 20).clear()
+                    performModelAction(action, query, app, url, percent, reply)
+                }
+            } catch (e: Exception) {
+                runOnUiThread {
+                    statusView.text = "AI CONNECTION ERROR"
+                    respond("AI se connection nahi ho paya. Internet aur Gemini API key check kijiye. Details: " + (e.message ?: "unknown error").take(140))
+                }
+            }
+        }.start()
+    }
 
-        when {
-            c.contains("volume") || c.contains("आवाज़") || c.contains("आवाज") -> {
-                val percent = Regex("(\\d{1,3})").find(c)?.value?.toIntOrNull()
-                if (percent != null) {
+    private fun performModelAction(action: String, query: String, app: String, url: String, percent: Int, reply: String) {
+        when (action) {
+            "GOOGLE_SEARCH" -> {
+                val link = "https://www.google.com/search?q=" + Uri.encode(query)
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+                respond("Google par search khol raha hoon: $query")
+            }
+            "YOUTUBE_SEARCH" -> {
+                val link = "https://www.youtube.com/results?search_query=" + Uri.encode(query)
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(link)))
+                respond("YouTube par ye search khol raha hoon: $query")
+            }
+            "OPEN_APP" -> {
+                if (!launchByLabel(app)) respond("$app app nahi mila. App ka naam dobara batayein.")
+            }
+            "OPEN_URL" -> {
+                val parsed = runCatching { Uri.parse(url) }.getOrNull()
+                if (parsed != null && (parsed.scheme == "https" || parsed.scheme == "http")) {
+                    startActivity(Intent(Intent.ACTION_VIEW, parsed))
+                    respond("Website khol raha hoon.")
+                } else respond("Website address sahi nahi mila.")
+            }
+            "SET_VOLUME" -> {
+                if (percent in 0..100) {
                     val audio = getSystemService(AUDIO_SERVICE) as AudioManager
                     val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                    val target = (max * percent.coerceIn(0, 100) / 100f).toInt()
-                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
-                    respond("Media volume $percent percent kar diya.")
-                } else respond("Volume kitna percent karna hai?")
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, (max * percent / 100f).toInt(), 0)
+                    respond("Media volume $percent percent set kar diya.")
+                } else respond(reply)
             }
-            c.contains("scroll down") || c.contains("नीचे") || c.contains("niche") -> {
-                val ok = PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SCROLL_DOWN)
-                respond(if (ok) "Neeche scroll kar diya." else "Phone Control enable kijiye, phir dobara try karein.")
-            }
-            c.contains("scroll up") || c.contains("ऊपर") || c.contains("upar") -> {
-                val ok = PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SCROLL_UP)
-                respond(if (ok) "Upar scroll kar diya." else "Phone Control enable kijiye, phir dobara try karein.")
-            }
-            c == "back" || c.contains("go back") || c.contains("वापस") || c.contains("पीछे") -> {
-                val ok = PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_BACK)
-                respond(if (ok) "Back action complete." else "Phone Control enable kijiye.")
-            }
-            c == "home" || c.contains("home screen") || c.contains("होम") -> {
-                val ok = PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_HOME)
-                respond(if (ok) "Home screen open kar di." else "Phone Control enable kijiye.")
-            }
-            c.contains("youtube") && (c.contains("search") || c.contains("play") || c.contains("song") || c.contains("गाना")) -> {
-                val query = command.replace(Regex("(?i)youtube| kholo| open| play| search| song| gaana| गाना| चलाओ| चलाना"), "").trim()
-                val url = "https://www.youtube.com/results?search_query=" + Uri.encode(query.ifBlank { "music" })
-                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                respond("YouTube search khol diya. Video aap select kar sakte hain.")
-            }
-            c.contains("youtube") -> launchPackage("com.google.android.youtube", "YouTube")
-            c.contains("chrome") -> launchPackage("com.android.chrome", "Chrome")
-            c.contains("camera") || c.contains("कैमरा") -> {
-                val i = Intent("android.media.action.IMAGE_CAPTURE")
-                runCatching { startActivity(i); respond("Camera open kar diya.") }
-                    .onFailure { respond("Camera open nahi ho paya.") }
-            }
-            else -> {
-                val opened = launchByLabel(command)
-                if (!opened) respond("Abhi is command ka action available nahi hai. App open, volume, back aur scroll commands try karein.")
-            }
+            "SCROLL_DOWN" -> respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SCROLL_DOWN)) "Neeche scroll kar diya." else "Phone Control Accessibility setting mein enable kijiye.")
+            "SCROLL_UP" -> respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SCROLL_UP)) "Upar scroll kar diya." else "Phone Control Accessibility setting mein enable kijiye.")
+            "BACK" -> respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_BACK)) "Back kar diya." else "Phone Control Accessibility setting mein enable kijiye.")
+            "HOME" -> respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_HOME)) "Home screen khol di." else "Phone Control Accessibility setting mein enable kijiye.")
+            else -> respond(reply)
         }
+    }
+
+    private fun apiKeyDialog() {
+        val input = EditText(this).apply {
+            hint = "Gemini API key"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setSingleLine(true)
+            setText(getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("gemini_api_key", ""))
+        }
+        AlertDialog.Builder(this)
+            .setTitle("Connect MT CONTROL AI")
+            .setMessage("Gemini AI model key yahan save hogi. Key GitHub code mein nahi rakhi jaati; ise kisi ke saath share na karein.")
+            .setView(input)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Save") { _, _ ->
+                val value = input.text.toString().trim()
+                if (value.isNotEmpty()) {
+                    getSharedPreferences("mt_control_settings", MODE_PRIVATE).edit().putString("gemini_api_key", value).apply()
+                    respond("AI model key save ho gayi. Ab text ya voice se sawal pooch sakte hain.")
+                } else respond("API key blank hai.")
+            }.show()
     }
 
     private fun launchPackage(pkg: String, title: String) {
