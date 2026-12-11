@@ -52,83 +52,189 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = bg
-        window.navigationBarColor = bg
+        window.statusBarColor = Color.rgb(7, 12, 24)
+        window.navigationBarColor = Color.rgb(7, 12, 24)
+        window.decorView.systemUiVisibility = 0
         tts = TextToSpeech(this, this)
 
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(22, 22, 22, 20)
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(bg, Color.rgb(12, 28, 48)))
+            setPadding(20, 22, 20, 28)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(5, 10, 22), Color.rgb(12, 28, 52), Color.rgb(8, 16, 31))
+            )
         }
-        root.addView(label("MT CONTROL  /  PERSONAL PHONE AGENT", 12, cyan, true))
-        root.addView(label("Your phone. Your command.", 27, Color.WHITE, true).apply {
-            setPadding(0, 10, 0, 4)
-        })
-        root.addView(label("HINDI  •  ENGLISH  •  VOICE + TOUCH", 11, muted, true))
-        statusView = card("SYSTEM STATUS", "Ready for setup")
-        root.addView(statusView, marginTop(22))
-        root.addView(actionButton("ENABLE PHONE CONTROL  ↗", cyan) {
-            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
-        })
-        root.addView(actionButton("ALLOW MICROPHONE", Color.rgb(35, 57, 83)) {
-            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                toast("Microphone permission already allowed")
-            } else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 101)
-        })
 
-        root.addView(label("YOUR ASSISTANT", 11, cyan, true).apply { setPadding(0, 24, 0, 8) })
-        nameView = card("ASSISTANT IDENTITY", "Choose a name to get started")
-        root.addView(nameView)
-        root.addView(actionButton("SET / CHANGE ASSISTANT NAME", Color.rgb(35, 57, 83)) { nameDialog() })
-        root.addView(actionButton("CONNECT FREE AI BRAIN  •  GROQ", Color.rgb(35, 57, 83)) { apiKeyDialog() })
-        root.addView(actionButton("CHOOSE AGENT VOICE  •  MALE / FEMALE", Color.rgb(35, 57, 83)) { voiceDialog() })
-        root.addView(actionButton("INSTALL / MANAGE VOICE DATA", Color.rgb(35, 57, 83)) {
-            runCatching { startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)) }
-                .onFailure { toast("Text-to-speech settings is not available on this phone.") }
-        })
-        root.addView(actionButton("CHOOSE OFFLINE SPEECH LANGUAGE  •  HINDI / ENGLISH", Color.rgb(35, 57, 83)) { speechLanguageDialog() })
-        root.addView(actionButton("START / STOP BACKGROUND WAKE LISTENER", Color.rgb(35, 57, 83)) { toggleWakeWordListener() })
-
-        root.addView(label("VOICE CONSOLE", 11, cyan, true).apply { setPadding(0, 24, 0, 8) })
-        talkButton = actionButton("●  TAP TO SPEAK", cyan) { startListening() }
-        root.addView(talkButton, marginTop(4))
-        transcriptView = card("CONVERSATION", "Your voice command and the agent response will appear here.")
-        root.addView(transcriptView, marginTop(12))
-        messageInput = EditText(this).apply {
-            hint = "Type a message or command…"
-            setTextColor(Color.WHITE); setHintTextColor(muted)
-            setPadding(16, 14, 16, 14)
+        val brandRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val brandMark = TextView(this).apply {
+            text = "✦"
+            textSize = 25f
+            setTextColor(bg)
+            gravity = Gravity.CENTER
             background = GradientDrawable().apply {
-                setColor(Color.rgb(17, 29, 48))
-                cornerRadius = 16f
-                setStroke(1, Color.argb(75, 92, 220, 255))
+                shape = GradientDrawable.OVAL
+                setColor(cyan)
+            }
+        }
+        brandRow.addView(brandMark, LinearLayout.LayoutParams(48, 48))
+        val brandText = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12, 0, 0, 0)
+            addView(label("MT  /  PERSONAL AI", 11, cyan, true))
+            addView(label("CONTROL CENTER", 17, Color.WHITE, true))
+        }
+        brandRow.addView(brandText)
+        root.addView(brandRow)
+
+        root.addView(label("Your voice. Your command.", 26, Color.WHITE, true).apply {
+            setPadding(0, 28, 0, 5)
+        })
+        root.addView(label("Meet Babu — your hands-free phone assistant.", 13, muted, false))
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(18, 24, 18, 22)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(22, 55, 83), Color.rgb(13, 28, 49))
+            ).apply {
+                cornerRadius = 28f
+                setStroke(1, Color.argb(100, 92, 220, 255))
+            }
+            elevation = 8f
+        }
+        hero.addView(label("HEY BABU", 12, cyan, true))
+        val orb = TextView(this).apply {
+            text = "●"
+            textSize = 56f
+            gravity = Gravity.CENTER
+            setTextColor(cyan)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.argb(28, 92, 220, 255))
+                setStroke(2, Color.argb(170, 92, 220, 255))
+            }
+            elevation = 10f
+        }
+        hero.addView(orb, LinearLayout.LayoutParams(126, 126).apply { topMargin = 14; bottomMargin = 12 })
+        hero.addView(label("Say “Hey Babu” to wake me up", 16, Color.WHITE, true))
+        hero.addView(label("I’ll listen to your command, pause for 1 second, then act.", 12, muted, false).apply {
+            gravity = Gravity.CENTER
+            setPadding(0, 8, 0, 14)
+        })
+        talkButton = actionButton("START BACKGROUND LISTENING", cyan) { toggleWakeWordListener() }
+        hero.addView(talkButton, LinearLayout.LayoutParams(-1, -2))
+        root.addView(hero, marginTop(24))
+
+        statusView = card("SYSTEM HEALTH", "Checking microphone, AI and phone-control access…")
+        root.addView(statusView, marginTop(18))
+
+        root.addView(label("LIVE CONVERSATION", 12, cyan, true).apply { setPadding(2, 25, 0, 9) })
+        transcriptView = card("BABU CONSOLE", "Your commands and Babu’s replies will appear here.")
+        root.addView(transcriptView)
+
+        messageInput = EditText(this).apply {
+            hint = "Type a command or ask Babu anything…"
+            setTextColor(Color.WHITE)
+            setHintTextColor(muted)
+            textSize = 15f
+            setPadding(17, 15, 17, 15)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(15, 27, 45))
+                cornerRadius = 18f
+                setStroke(1, Color.argb(90, 92, 220, 255))
             }
         }
         root.addView(messageInput, marginTop(12))
-        root.addView(actionButton("SEND TO AI  ➤", cyan) {
+        root.addView(actionButton("SEND MESSAGE  ↗", cyan) {
             val text = messageInput.text.toString().trim()
-            if (text.isNotEmpty()) { messageInput.setText(""); executeCommand(text) }
+            if (text.isNotEmpty()) {
+                messageInput.setText("")
+                executeCommand(text)
+            }
         }, marginTop(8))
-        root.addView(label("QUICK COMMANDS", 11, cyan, true).apply { setPadding(0, 22, 0, 8) })
-        root.addView(actionButton("OPEN YOUTUBE", Color.rgb(35, 57, 83)) { executeCommand("YouTube kholo") })
-        root.addView(actionButton("SCROLL DOWN", Color.rgb(35, 57, 83)) { executeCommand("scroll down") })
-        root.addView(actionButton("GO BACK", Color.rgb(35, 57, 83)) { executeCommand("back") })
-        root.addView(actionButton("BATTERY STATUS", Color.rgb(35, 57, 83)) { executeCommand("battery") })
-        root.addView(actionButton("CURRENT TIME", Color.rgb(35, 57, 83)) { executeCommand("time kya hai") })
-        root.addView(actionButton("OPEN CAMERA", Color.rgb(35, 57, 83)) { executeCommand("camera kholo") })
-        root.addView(actionButton("OPEN MAPS", Color.rgb(35, 57, 83)) { executeCommand("maps kholo") })
-        root.addView(actionButton("OPEN PHONE SETTINGS", Color.rgb(35, 57, 83)) { executeCommand("phone settings kholo") })
-        root.addView(label("Offline Hindi / English speech models download once. Groq AI chat needs internet and a user API key.", 10, muted, false).apply {
-            setPadding(0, 18, 0, 0)
+
+        root.addView(label("ASSISTANT SETTINGS", 12, cyan, true).apply { setPadding(2, 26, 0, 8) })
+        nameView = card("ASSISTANT NAME", "Hey Babu")
+        root.addView(nameView)
+        root.addView(actionButton("CHANGE ASSISTANT NAME", Color.rgb(28, 48, 72)) { nameDialog() })
+        root.addView(actionButton("CONNECT ONLINE AI  ·  GROQ", Color.rgb(28, 48, 72)) { apiKeyDialog() })
+        root.addView(actionButton("VOICE · MALE / FEMALE", Color.rgb(28, 48, 72)) { voiceDialog() })
+        root.addView(actionButton("SPEECH LANGUAGE · HINDI / ENGLISH", Color.rgb(28, 48, 72)) { speechLanguageDialog() })
+        root.addView(actionButton("INSTALL / MANAGE SPEECH VOICE", Color.rgb(28, 48, 72)) {
+            runCatching { startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)) }
+                .onFailure { toast("Text-to-speech settings is not available.") }
+        })
+        root.addView(actionButton("ENABLE PHONE CONTROL ACCESSIBILITY", Color.rgb(28, 48, 72)) {
+            startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+        })
+        root.addView(actionButton("STOP BACKGROUND LISTENER", Color.rgb(70, 35, 48)) {
+            if (WakeWordService.isRunning) {
+                stopService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
+                toast("Background listening stopped.")
+                updateStatus()
+            } else toast("Background listener is already off.")
         })
 
-        val scroll = ScrollView(this).apply { isFillViewport = true; addView(root) }
+        root.addView(label("QUICK ACTIONS", 12, cyan, true).apply { setPadding(2, 26, 0, 8) })
+        val quickActions = listOf(
+            "OPEN YOUTUBE" to "YouTube kholo",
+            "BATTERY STATUS" to "battery",
+            "CURRENT TIME" to "time kya hai",
+            "OPEN CAMERA" to "camera kholo",
+            "OPEN MAPS" to "maps kholo",
+            "GO BACK" to "back",
+            "SCROLL DOWN" to "scroll down"
+        )
+        quickActions.forEach { item ->
+            root.addView(actionButton(item.first, Color.rgb(22, 39, 61)) { executeCommand(item.second) })
+        }
+        root.addView(label("Background listening needs microphone permission and a persistent Android notification. Android may stop it after Force Stop or under battery restrictions.", 11, muted, false).apply {
+            setPadding(2, 22, 2, 0)
+        })
+
+        val scroll = ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            addView(root)
+        }
         setContentView(scroll)
         refreshName()
         updateStatus()
         maybeAskForName()
         handleWakeCommandIntent(intent)
+        Handler(Looper.getMainLooper()).postDelayed({ autoStartBackgroundListener() }, 450L)
+    }
+
+    private fun autoStartBackgroundListener() {
+        if (WakeWordService.isRunning) return
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 101)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 102)
+            return
+        }
+        launchWakeWordService()
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if ((requestCode == 101 || requestCode == 102) &&
+            checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
+            (Build.VERSION.SDK_INT < 33 ||
+                checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)) {
+            launchWakeWordService()
+        } else {
+            toast("Microphone and notification permissions are needed for background wake listening.")
+        }
     }
 
     override fun onNewIntent(intent: Intent?) {
