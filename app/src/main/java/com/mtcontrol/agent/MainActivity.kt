@@ -170,7 +170,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             respond("Mujhe AI brain se connect karne ke liye Connect AI Brain button mein Gemini API key add karni hogi. Tab main normal baat ka jawab bhi de sakunga aur commands ka matlab samajh sakunga.")
             return
         }
-        val wakePrefix = Regex("^" + Regex.escape(name) + "[\\\\s,.:;!?-]*", RegexOption.IGNORE_CASE)
+        val wakePrefix = Regex("^" + Regex.escape(name) + "[\\s,.:;!?-]*", RegexOption.IGNORE_CASE)
         val clean = wakePrefix.replaceFirst(raw.trim(), "").trim().ifBlank { raw.trim() }
         transcriptView.text = "YOU\\n$raw\\n\\n$name\\nThinking…"
         statusView.text = "AI MODEL\\nThinking…"
