@@ -10,10 +10,10 @@
 - Voice responses and task-result verification.
 - Background operation using Android-compliant foreground services where permitted.
 
-## Current milestone: 0.1.0 foundation
-This commit establishes the Android project, a first dashboard, the Accessibility service entry point, permission declarations and a GitHub Actions debug-APK workflow.
+## Current milestone: 0.1.1 — assistant identity setup
+The dashboard now lets the user save and change a personal assistant name. After microphone permission and Accessibility access are both enabled, the app offers the first-time name setup. The name is stored locally in app preferences and remains available after relaunch.
 
-The NLP engine, speech pipeline, wake-word detection, task planner and action executor are **not implemented yet**. Background microphone availability is subject to Android version, permissions, battery policy and foreground-service restrictions; uninterrupted always-on listening is not guaranteed.
+The saved name is not yet connected to wake-word detection or voice-command routing. The NLP engine, speech pipeline, wake-word detection, task planner and action executor are **not implemented yet**. Background microphone availability is subject to Android version, permissions, battery policy and foreground-service restrictions; uninterrupted always-on listening is not guaranteed.
 
 ## Build
 Run `gradle assembleDebug` with JDK 17 and Android SDK installed, or trigger the **MT CONTROL Android Build** workflow from GitHub Actions.
