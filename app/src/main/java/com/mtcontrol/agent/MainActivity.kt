@@ -3,6 +3,7 @@ package com.mtcontrol.agent
 import android.Manifest
 import android.app.Activity
 import android.app.AlertDialog
+import android.app.role.RoleManager
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
@@ -173,6 +174,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(actionButton("ENABLE PHONE CONTROL ACCESSIBILITY", Color.rgb(28, 48, 72)) {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
+        root.addView(actionButton("SET BABU AS DEFAULT ANDROID ASSISTANT", Color.rgb(22, 67, 83)) {
+            requestDefaultAssistantRole()
+        })
         root.addView(actionButton("STOP BACKGROUND LISTENER", Color.rgb(70, 35, 48)) {
             if (WakeWordService.isRunning) {
                 stopService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
@@ -208,6 +212,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         updateStatus()
         maybeAskForName()
         handleWakeCommandIntent(intent)
+        if (intent?.action == Intent.ACTION_ASSIST) {
+            Handler(Looper.getMainLooper()).postDelayed({ startListeningForAssistant() }, 650L)
+        }
         Handler(Looper.getMainLooper()).postDelayed({ autoStartBackgroundListener() }, 450L)
     }
 
@@ -242,6 +249,44 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         if (intent != null) {
             setIntent(intent)
             handleWakeCommandIntent(intent)
+            if (intent.action == Intent.ACTION_ASSIST) startListeningForAssistant()
+        }
+    }
+
+    private fun requestDefaultAssistantRole() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val roleManager = getSystemService(RoleManager::class.java)
+            if (roleManager == null || !roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+                toast("Is Android version par default assistant role available nahi hai.")
+                return
+            }
+            if (roleManager.isRoleHeld(RoleManager.ROLE_ASSISTANT)) {
+                toast("BABU is already your default assistant.")
+                return
+            }
+            startActivityForResult(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT), 204)
+        } else {
+            runCatching { startActivity(Intent(Settings.ACTION_VOICE_INPUT_SETTINGS)) }
+                .onFailure { toast("Default assistant setting is not available on this phone.") }
+        }
+    }
+
+    private fun startListeningForAssistant() {
+        if (WakeWordService.isRunning) stopService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
+        Handler(Looper.getMainLooper()).postDelayed({
+            if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                startListening()
+            } else {
+                requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 101)
+            }
+        }, 700L)
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 204) {
+            updateStatus()
+            toast(if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true) "BABU default assistant set ho gaya." else "Default assistant selection complete nahi hui.")
         }
     }
 
