@@ -11,9 +11,6 @@ import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
-import android.speech.RecognitionListener
-import android.speech.RecognizerIntent
-import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import android.graphics.Color
 import android.graphics.Typeface
@@ -39,7 +36,6 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private lateinit var talkButton: TextView
     private lateinit var messageInput: EditText
     private val conversationHistory = mutableListOf<String>()
-    private var speech: SpeechRecognizer? = null
     private var tts: TextToSpeech? = null
     private var ttsReady = false
 
@@ -76,6 +72,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(actionButton("SET / CHANGE ASSISTANT NAME", Color.rgb(35, 57, 83)) { nameDialog() })
         root.addView(actionButton("CONNECT FREE AI BRAIN  •  GROQ", Color.rgb(35, 57, 83)) { apiKeyDialog() })
         root.addView(actionButton("CHOOSE AGENT VOICE  •  MALE / FEMALE", Color.rgb(35, 57, 83)) { voiceDialog() })
+        root.addView(actionButton("ANDROID VOICE / TTS SETTINGS", Color.rgb(35, 57, 83)) {
+            runCatching { startActivity(Intent(Settings.ACTION_TEXT_TO_SPEECH_SETTINGS)) }
+                .onFailure { toast("Text-to-speech settings is not available on this phone.") }
+        })
         root.addView(actionButton("CHOOSE OFFLINE SPEECH LANGUAGE  •  HINDI / ENGLISH", Color.rgb(35, 57, 83)) { speechLanguageDialog() })
         root.addView(actionButton("START / STOP BACKGROUND WAKE LISTENER", Color.rgb(35, 57, 83)) { toggleWakeWordListener() })
 
@@ -99,7 +99,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(actionButton("OPEN YOUTUBE", Color.rgb(35, 57, 83)) { executeCommand("YouTube kholo") })
         root.addView(actionButton("SCROLL DOWN", Color.rgb(35, 57, 83)) { executeCommand("scroll down") })
         root.addView(actionButton("GO BACK", Color.rgb(35, 57, 83)) { executeCommand("back") })
-        root.addView(label("Initial voice-control build • Internet may be required by Android speech recognition.", 10, muted, false).apply {
+        root.addView(label("Offline Hindi / English speech models download once. Groq AI chat needs internet and a user API key.", 10, muted, false).apply {
             setPadding(0, 18, 0, 0)
         })
 
@@ -652,7 +652,6 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
     private fun toast(s: String) = Toast.makeText(this, s, Toast.LENGTH_SHORT).show()
 
     override fun onDestroy() {
-        speech?.destroy()
         OfflineSpeechEngine.stop()
         tts?.stop(); tts?.shutdown()
         super.onDestroy()
