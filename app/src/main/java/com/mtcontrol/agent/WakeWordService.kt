@@ -5,6 +5,16 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.Context
+import android.media.AudioManager
+import android.os.BatteryManager
+import android.net.Uri
+import android.provider.Settings
+import android.provider.AlarmClock
+import android.speech.tts.TextToSpeech
+import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.Date
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.os.Build
@@ -16,10 +26,17 @@ class WakeWordService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     @Volatile private var active = false
     private var listening = false
+    private var awaitingCommand = false
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
+        tts = TextToSpeech(this) { status ->
+            ttsReady = status == TextToSpeech.SUCCESS
+            if (ttsReady) tts?.language = Locale("hi", "IN")
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -58,9 +75,19 @@ class WakeWordService : Service() {
                     if (position >= 0) {
                         val command = phrase.substring(position + name.length)
                             .trim().trimStart(',', '.', ':', ';', '!', '?', '-')
-                        showWakeNotification(command)
+                        if (command.isBlank()) {
+                            awaitingCommand = true
+                            speak("Haan, boliye. Main sun raha hoon.")
+                            updateNotification("Wake word detected — listening for your command")
+                        } else {
+                            awaitingCommand = false
+                            runCommand(command)
+                        }
+                    } else if (awaitingCommand) {
+                        awaitingCommand = false
+                        runCommand(phrase)
                     }
-                    handler.postDelayed({ listenAgain() }, 350L)
+                    handler.postDelayed({ listenAgain() }, 650L)
                 }
             },
             onError = { _ ->
@@ -77,24 +104,103 @@ class WakeWordService : Service() {
         getSharedPreferences("mt_control_settings", MODE_PRIVATE)
             .getString("assistant_name", "MT CONTROL") ?: "MT CONTROL"
 
-    private fun showWakeNotification(command: String) {
-        val text = if (command.isBlank()) "Wake phrase detected. Tap to open MT CONTROL." else "Heard: " + command.take(110)
-        val open = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra(EXTRA_WAKE_COMMAND, command)
+    private fun speak(message: String) {
+        if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "mt_background_reply")
+    }
+
+    private fun runCommand(raw: String) {
+        val c = raw.lowercase(Locale.ROOT).trim()
+        val audio = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        val battery = getSystemService(Context.BATTERY_SERVICE) as BatteryManager
+        try {
+            when {
+                c.contains("time") || c.contains("समय") || c.contains("बजे") -> {
+                    val value = SimpleDateFormat("h:mm a", Locale.getDefault()).format(Date())
+                    speak("Abhi $value baje hain.")
+                    updateNotification("Command: current time")
+                }
+                c.contains("date") || c.contains("तारीख") || c.contains("आज") -> {
+                    val value = SimpleDateFormat("EEEE, d MMMM yyyy", Locale("hi", "IN")).format(Date())
+                    speak("Aaj $value hai.")
+                    updateNotification("Command: today's date")
+                }
+                c.contains("battery") || c.contains("बैटरी") -> {
+                    val level = battery.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                    speak("Battery $level percent hai.")
+                    updateNotification("Battery: $level%")
+                }
+                c.contains("volume up") || c.contains("आवाज बढ़ा") || c.contains("वॉल्यूम बढ़ा") -> {
+                    audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_RAISE, AudioManager.FLAG_SHOW_UI)
+                    speak("Volume badha diya.")
+                }
+                c.contains("volume down") || c.contains("आवाज कम") || c.contains("वॉल्यूम कम") -> {
+                    audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_LOWER, AudioManager.FLAG_SHOW_UI)
+                    speak("Volume kam kar diya.")
+                }
+                c == "back" || c.contains("go back") || c.contains("पीछे जाओ") -> {
+                    val ok = PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_BACK)
+                    speak(if (ok) "Back." else "Back ke liye MT CONTROL phone control permission on honi chahiye.")
+                }
+                c.contains("home") || c.contains("होम") -> {
+                    val ok = PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_HOME)
+                    speak(if (ok) "Home screen." else "Home control ke liye phone control permission on honi chahiye.")
+                }
+                c.contains("scroll down") || c.contains("नीचे स्क्रॉल") -> {
+                    val ok = PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SCROLL_DOWN)
+                    speak(if (ok) "Neeche scroll kar diya." else "Is screen par scroll nahi ho paya.")
+                }
+                c.contains("scroll up") || c.contains("ऊपर स्क्रॉल") -> {
+                    val ok = PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SCROLL_UP)
+                    speak(if (ok) "Upar scroll kar diya." else "Is screen par scroll nahi ho paya.")
+                }
+                c.contains("wifi") || c.contains("wi-fi") || c.contains("वाईफाई") -> openSystemPage(Intent(Settings.ACTION_WIFI_SETTINGS), "Wi-Fi settings")
+                c.contains("bluetooth") || c.contains("ब्लूटूथ") -> openSystemPage(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Bluetooth settings")
+                c.contains("camera") || c.contains("कैमरा") -> openSystemPage(Intent("android.media.action.IMAGE_CAPTURE"), "Camera")
+                c.contains("calculator") || c.contains("कैलकुलेटर") -> openSystemPage(Intent(Intent.CATEGORY_APP_CALCULATOR).addCategory(Intent.CATEGORY_DEFAULT).setAction(Intent.ACTION_MAIN), "Calculator")
+                c.contains("timer") || c.contains("टाइमर") -> {
+                    val minutes = Regex("(\\d{1,3})").find(c)?.groupValues?.get(1)?.toIntOrNull() ?: 1
+                    openSystemPage(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, minutes * 60).putExtra(AlarmClock.EXTRA_SKIP_UI, false), "Timer")
+                }
+                c.contains("map") || c.contains("maps") || c.contains("रास्ता") || c.contains("लोकेशन") -> {
+                    val q = raw.replace(Regex("(?i)open|kholo|maps|map|मुझे|रास्ता|दिखाओ"), "").trim()
+                    openSystemPage(Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(q.ifBlank { "nearby places" }))), "Maps")
+                }
+                c.startsWith("open ") || c.startsWith("खोलो ") || c.startsWith("खोल ") -> {
+                    val query = raw.replace(Regex("(?i)^open\\s+|^kholo\\s+|^खोलो?\\s*"), "").trim()
+                    val apps = packageManager.getInstalledApplications(0)
+                    val match = apps.firstOrNull { packageManager.getApplicationLabel(it).toString().contains(query, true) }
+                    val launch = match?.let { packageManager.getLaunchIntentForPackage(it.packageName) }
+                    if (launch != null) openSystemPage(launch, query) else {
+                        speak("$query app nahi mili.")
+                        updateNotification("App not found: $query")
+                    }
+                }
+                c.contains("youtube") || c.contains("यूट्यूब") -> openSystemPage(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com")), "YouTube")
+                c.contains("search") || c.contains("google") || c.contains("सर्च") || c.contains("खोजो") -> {
+                    val q = raw.replace(Regex("(?i)search|google|please|सर्च|खोजो"), "").trim()
+                    openSystemPage(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(q))), "Google search")
+                }
+                else -> {
+                    speak("Command sun li. Is tarah ka AI jawab ya complex task abhi background mode mein supported nahi hai. App kholkar poochhein.")
+                    updateNotification("Heard: " + raw.take(70) + " — open app for AI tasks")
+                }
+            }
+        } catch (e: Exception) {
+            speak("Ye command abhi background se complete nahi ho paayi.")
+            updateNotification("Could not run command: " + raw.take(60))
         }
-        val pending = PendingIntent.getActivity(
-            this, 502, open,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = Notification.Builder(this, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("MT CONTROL heard its name")
-            .setContentText(text)
-            .setContentIntent(pending)
-            .setAutoCancel(true)
-            .build()
-        (getSystemService(NOTIFICATION_SERVICE) as NotificationManager).notify(WAKE_NOTIFICATION_ID, notification)
+    }
+
+    private fun openSystemPage(intent: Intent, label: String) {
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+            speak("$label khol raha hoon.")
+            updateNotification("Opening $label")
+        } catch (_: Exception) {
+            speak("$label kholne ke liye notification se app kholna padega.")
+            updateNotification("$label requested — tap to open MT CONTROL")
+        }
     }
 
     private fun updateNotification(text: String) {
@@ -132,6 +238,8 @@ class WakeWordService : Service() {
         isRunning = false
         handler.removeCallbacksAndMessages(null)
         OfflineSpeechEngine.stop()
+        tts?.stop()
+        tts?.shutdown()
         super.onDestroy()
     }
 
