@@ -168,13 +168,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val wakePrefix = Regex("^" + Regex.escape(name) + "[\\s,.:;!?-]*", RegexOption.IGNORE_CASE)
         val clean = wakePrefix.replaceFirst(raw.trim(), "").trim().ifBlank { raw.trim() }
         if (handleLocalCommand(clean)) return
-        if (handleLocalCommand(clean)) return
         val key = getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("groq_api_key", null)
-        if (key.isNullOrBlank()) {
-            transcriptView.text = "YOU\\n$raw\\n\\n$name\\nFree AI model connect karna baaki hai."
-            respond("Mujhe AI brain se connect karne ke liye Connect Free AI Brain button mein Groq ki free-tier API key add karni hogi. Tab main normal baat ka jawab bhi de sakunga aur commands ka matlab samajh sakunga.")
-            return
-        }
         if (key.isNullOrBlank()) {
             transcriptView.text = "YOU\\n$raw\\n\\n$name\\nFree AI model connect karna baaki hai."
             respond("Free AI chat ke liye Groq key connect karein. Phone ke built-in commands key ke bina bhi chalenge.")
@@ -190,10 +184,10 @@ You are MT CONTROL, a practical Android voice assistant.
 The selected voice persona is ${getSelectedGender()}.
 Understand Hindi, English and Hinglish; reply in the user's language.
 Use recent conversation context and return ONLY a valid JSON object with keys:
-reply (string), action (one of NONE, GOOGLE_SEARCH, YOUTUBE_SEARCH, OPEN_APP, OPEN_URL, SET_VOLUME, SCROLL_DOWN, SCROLL_UP, BACK, HOME),
+reply (string), action (one of NONE, GOOGLE_SEARCH, YOUTUBE_SEARCH, OPEN_APP, OPEN_URL, SET_VOLUME, SCROLL_DOWN, SCROLL_UP, SWIPE_DOWN, SWIPE_UP, READ_SCREEN, TAP_TEXT, TYPE_TEXT, BACK, HOME),
 query (string), app (string), url (string), percent (integer).
 For ordinary conversation use NONE. For Google or YouTube searches use the matching action and concise query.
-For app opening use OPEN_APP and app label. For volume use SET_VOLUME and percent 0-100.
+For app opening use OPEN_APP and app label. For volume use SET_VOLUME and percent 0-100. For reading the current visible screen use READ_SCREEN. For clicking a visible non-sensitive label use TAP_TEXT and query with its exact text. For typing into an already focused text field use TYPE_TEXT and query with the text. For gesture swipes use SWIPE_UP or SWIPE_DOWN.
 Never claim an action succeeded before it runs. Never invent search results.
 Do not initiate calls, messages, purchases, payments, deletion, or security changes.
 """.trimIndent()
@@ -256,6 +250,23 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
             }
             c.contains("scroll down") || c.contains("neeche scroll") || c.contains("नीचे स्क्रॉल") -> {
                 respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SCROLL_DOWN)) "Neeche scroll kar diya." else "Phone Control Accessibility enable kijiye.")
+                return true
+            }
+            c.contains("read screen") || c.contains("screen padho") || c.contains("स्क्रीन पढ़ो") -> {
+                respond("Screen par: " + PhoneAccessibilityService.readScreen().take(1100))
+                return true
+            }
+            c.contains("swipe up") || c.contains("upar swipe") || c.contains("ऊपर स्वाइप") -> {
+                respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SWIPE_UP)) "Swipe up gesture bhej diya." else "Phone Control Accessibility enable kijiye.")
+                return true
+            }
+            c.contains("swipe down") || c.contains("neeche swipe") || c.contains("नीचे स्वाइप") -> {
+                respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SWIPE_DOWN)) "Swipe down gesture bhej diya." else "Phone Control Accessibility enable kijiye.")
+                return true
+            }
+            c.startsWith("tap ") || c.startsWith("click ") -> {
+                val target = command.substringAfter(' ').trim()
+                respond(if (PhoneAccessibilityService.tapVisibleText(target)) "Tap action bhej diya: $target" else "Text nahi mila ya sensitive action block hua.")
                 return true
             }
             c.contains("scroll up") || c.contains("upar scroll") || c.contains("ऊपर स्क्रॉल") -> {
@@ -334,6 +345,11 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
             }
             "SCROLL_DOWN" -> respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SCROLL_DOWN)) "Neeche scroll kar diya." else "Phone Control Accessibility setting mein enable kijiye.")
             "SCROLL_UP" -> respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SCROLL_UP)) "Upar scroll kar diya." else "Phone Control Accessibility setting mein enable kijiye.")
+            "SWIPE_DOWN" -> respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SWIPE_DOWN)) "Swipe down gesture bhej diya." else "Swipe nahi ho paya. Phone Control Accessibility enable karke dobara koshish karein.")
+            "SWIPE_UP" -> respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SWIPE_UP)) "Swipe up gesture bhej diya." else "Swipe nahi ho paya. Phone Control Accessibility enable karke dobara koshish karein.")
+            "READ_SCREEN" -> respond("Screen par mujhe ye text dikh raha hai: " + PhoneAccessibilityService.readScreen().take(1100))
+            "TAP_TEXT" -> respond(if (PhoneAccessibilityService.tapVisibleText(query)) "Screen par '$query' ko tap karne ka action bhej diya." else "Ye text nahi mila ya action safety ke liye block hua. Agar ye sensitive action hai to ise khud check karke tap karein.")
+            "TYPE_TEXT" -> respond(if (PhoneAccessibilityService.typeText(query)) "Focused text field mein text type kar diya." else "Koi editable field focused nahi hai, ya text type nahi ho saka.")
             "BACK" -> respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_BACK)) "Back kar diya." else "Phone Control Accessibility setting mein enable kijiye.")
             "HOME" -> respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_HOME)) "Home screen khol di." else "Phone Control Accessibility setting mein enable kijiye.")
             else -> respond(reply)
