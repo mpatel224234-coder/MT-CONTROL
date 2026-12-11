@@ -71,7 +71,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         nameView = card("ASSISTANT IDENTITY", "Choose a name to get started")
         root.addView(nameView)
         root.addView(actionButton("SET / CHANGE ASSISTANT NAME", Color.rgb(35, 57, 83)) { nameDialog() })
-        root.addView(actionButton("CONNECT AI BRAIN  •  GEMINI", Color.rgb(35, 57, 83)) { apiKeyDialog() })
+        root.addView(actionButton("CONNECT FREE AI BRAIN  •  GROQ", Color.rgb(35, 57, 83)) { apiKeyDialog() })
         root.addView(actionButton("CHOOSE AGENT VOICE  •  MALE / FEMALE", Color.rgb(35, 57, 83)) { voiceDialog() })
 
         root.addView(label("VOICE CONSOLE", 11, cyan, true).apply { setPadding(0, 24, 0, 8) })
@@ -165,10 +165,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             respond("Pehle apne assistant ka naam save kijiye.")
             return
         }
-        val key = getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("gemini_api_key", null)
+        val key = getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("groq_api_key", null)
         if (key.isNullOrBlank()) {
-            transcriptView.text = "YOU\\n$raw\\n\\n$name\\nAI model connect karna baaki hai."
-            respond("Mujhe AI brain se connect karne ke liye Connect AI Brain button mein Gemini API key add karni hogi. Tab main normal baat ka jawab bhi de sakunga aur commands ka matlab samajh sakunga.")
+            transcriptView.text = "YOU\\n$raw\\n\\n$name\\nFree AI model connect karna baaki hai."
+            respond("Mujhe AI brain se connect karne ke liye Connect Free AI Brain button mein Groq ki free-tier API key add karni hogi. Tab main normal baat ka jawab bhi de sakunga aur commands ka matlab samajh sakunga.")
             return
         }
         val wakePrefix = Regex("^" + Regex.escape(name) + "[\\s,.:;!?-]*", RegexOption.IGNORE_CASE)
@@ -231,10 +231,70 @@ User: $clean
             } catch (e: Exception) {
                 runOnUiThread {
                     statusView.text = "AI CONNECTION ERROR"
-                    respond("AI se connection nahi ho paya. Internet aur Gemini API key check kijiye. Details: " + (e.message ?: "unknown error").take(140))
+                    respond("Groq AI se connection nahi ho paya. Internet aur Groq API key check kijiye. Details: " + (e.message ?: "unknown error").take(140))
                 }
             }
         }.start()
+    }
+
+    private fun handleLocalCommand(command: String): Boolean {
+        val c = command.lowercase(Locale.ROOT).trim()
+        val volumeMatch = Regex(".*(?:volume|आवाज़|आवाज).*?(\\d{1,3})\\s*%?.*").matchEntire(c)
+        when {
+            c.matches(Regex(".*\\b(back|go back|पीछे जाओ|वापस जाओ)\\b.*")) -> {
+                respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_BACK)) "Back kar diya." else "Phone Control Accessibility enable kijiye.")
+                return true
+            }
+            c.matches(Regex(".*\\b(home|home screen|होम)\\b.*")) -> {
+                respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_HOME)) "Home screen khol di." else "Phone Control Accessibility enable kijiye.")
+                return true
+            }
+            c.contains("scroll down") || c.contains("neeche scroll") || c.contains("नीचे स्क्रॉल") -> {
+                respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SCROLL_DOWN)) "Neeche scroll kar diya." else "Phone Control Accessibility enable kijiye.")
+                return true
+            }
+            c.contains("scroll up") || c.contains("upar scroll") || c.contains("ऊपर स्क्रॉल") -> {
+                respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SCROLL_UP)) "Upar scroll kar diya." else "Phone Control Accessibility enable kijiye.")
+                return true
+            }
+            volumeMatch != null -> {
+                val amount = volumeMatch.groupValues[1].toIntOrNull()
+                if (amount != null && amount in 0..100) {
+                    val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+                    val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                    audio.setStreamVolume(AudioManager.STREAM_MUSIC, (max * amount / 100f).toInt(), 0)
+                    respond("Media volume $amount percent set kar diya.")
+                } else respond("Volume 0 se 100 percent ke beech batayein.")
+                return true
+            }
+            c.contains("youtube") && (c.contains("play") || c.contains("song") || c.contains("video") || c.contains("gaana") || c.contains("गाना")) -> {
+                val query = command.replace(Regex("(?i)(youtube|play|song|video|gaana|गाना|चलाओ|चलाना)"), "").trim()
+                val target = if (query.isBlank()) "trending music" else query
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(target))))
+                respond("YouTube search khol raha hoon: $target")
+                return true
+            }
+            c.contains("youtube") && (c.contains("open") || c.contains("kholo") || c.contains("खोलो")) -> {
+                val intent = packageManager.getLaunchIntentForPackage("com.google.android.youtube")
+                if (intent != null) startActivity(intent) else startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com")))
+                respond("YouTube khol raha hoon.")
+                return true
+            }
+            c.startsWith("search ") || c.startsWith("google par ") || c.startsWith("search karo ") || c.startsWith("गूगल पर खोजो ") -> {
+                val query = command.replace(Regex("(?i)^(search|google par|search karo|गूगल पर खोजो)\\s*"), "").trim()
+                if (query.isNotBlank()) {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(query))))
+                    respond("Google par search khol raha hoon: $query")
+                }
+                return true
+            }
+            c.startsWith("open ") || c.startsWith("kholo ") || c.startsWith("खोलो ") || c.startsWith("open app ") -> {
+                val app = command.replace(Regex("(?i)^(open app|open|kholo|खोलो)\\s*"), "").trim()
+                if (app.isNotBlank()) launchByLabel(app)
+                return true
+            }
+        }
+        return false
     }
 
     private fun performModelAction(action: String, query: String, app: String, url: String, percent: Int, reply: String) {
@@ -318,21 +378,21 @@ User: $clean
     }
     private fun apiKeyDialog() {
         val input = EditText(this).apply {
-            hint = "Gemini API key"
+            hint = "Groq API key"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
-            setText(getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("gemini_api_key", ""))
+            setText(getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("groq_api_key", ""))
         }
         AlertDialog.Builder(this)
-            .setTitle("Connect MT CONTROL AI")
-            .setMessage("Gemini AI model key yahan save hogi. Key GitHub code mein nahi rakhi jaati; ise kisi ke saath share na karein.")
+            .setTitle("Connect free AI brain")
+            .setMessage("Groq free-tier API key yahan save hogi. Internet zaroori hai. Key GitHub par upload nahi hoti; ise kisi ke saath share na karein. Free-tier limits lagu ho sakti hain.")
             .setView(input)
             .setNegativeButton("Cancel", null)
             .setPositiveButton("Save") { _, _ ->
                 val value = input.text.toString().trim()
                 if (value.isNotEmpty()) {
-                    getSharedPreferences("mt_control_settings", MODE_PRIVATE).edit().putString("gemini_api_key", value).apply()
-                    respond("AI model key save ho gayi. Ab text ya voice se sawal pooch sakte hain.")
+                    getSharedPreferences("mt_control_settings", MODE_PRIVATE).edit().putString("groq_api_key", value).apply()
+                    respond("Groq AI key save ho gayi. Ab text ya voice se sawal pooch sakte hain.")
                 } else respond("API key blank hai.")
             }.show()
     }
