@@ -31,7 +31,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
   if(intent?.getBooleanExtra("wake_detected",false)==true || intent?.action==Intent.ACTION_ASSIST){output.text="BABU: Haan, boliye. Main sun raha hoon.";say("Haan, boliye. Main sun raha hoon.");listen()}
  }
  private fun ui(){
-  val root=LinearLayout(this).apply{orientation=1;gravity=Gravity.CENTER_HORIZONTAL;setPadding(22,28,22,20);setBackgroundColor(0xFF080D18.toInt())}
+  val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL;setPadding(22,28,22,20);setBackgroundColor(0xFF080D18.toInt())}
   val logo=TextView(this).apply{text="BABU";textSize=36f;gravity=Gravity.CENTER;setTextColor(0xFF73DFFF.toInt())}
   val tagline=TextView(this).apply{text="YOUR ANDROID VOICE ASSISTANT";textSize=10f;gravity=Gravity.CENTER;setTextColor(0xFF9AAEC5.toInt())}
   status=TextView(this).apply{text="Hybrid AI • Ready";gravity=Gravity.CENTER;setTextColor(0xFF9AAEC5.toInt());setPadding(0,20,0,10)}
