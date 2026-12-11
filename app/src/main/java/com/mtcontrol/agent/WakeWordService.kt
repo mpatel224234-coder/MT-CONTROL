@@ -70,15 +70,18 @@ class WakeWordService : Service() {
             onFinal = { phrase ->
                 listening = false
                 if (active) {
-                    val name = assistantName()
-                    val position = phrase.indexOf(name, ignoreCase = true)
-                    if (position >= 0) {
-                        val command = phrase.substring(position + name.length)
+                    val lower = phrase.lowercase(Locale.ROOT)
+                    val wakeWords = listOf("hey babu", "hey baboo", "हे बाबू", "हे बाबु",
+                        assistantName().lowercase(Locale.ROOT))
+                    val matchedWakeWord = wakeWords.firstOrNull { it.isNotBlank() && lower.contains(it) }
+                    if (matchedWakeWord != null) {
+                        val position = lower.indexOf(matchedWakeWord)
+                        val command = phrase.substring((position + matchedWakeWord.length).coerceAtMost(phrase.length))
                             .trim().trimStart(',', '.', ':', ';', '!', '?', '-')
                         if (command.isBlank()) {
                             awaitingCommand = true
                             speak("Haan, boliye. Main sun raha hoon.")
-                            updateNotification("Wake word detected — listening for your command")
+                            updateNotification("Hey Babu active — say your command")
                         } else {
                             awaitingCommand = false
                             runCommand(command)
@@ -87,7 +90,9 @@ class WakeWordService : Service() {
                         awaitingCommand = false
                         runCommand(phrase)
                     }
-                    handler.postDelayed({ listenAgain() }, 1800L)
+                    // Keep the microphone loop alive after every utterance. A short pause
+                    // lets Android TTS finish "Haan, boliye" before recognition resumes.
+                    handler.postDelayed({ listenAgain() }, if (awaitingCommand) 900L else 1300L)
                 }
             },
             onError = { _ ->
@@ -102,7 +107,7 @@ class WakeWordService : Service() {
 
     private fun assistantName(): String =
         getSharedPreferences("mt_control_settings", MODE_PRIVATE)
-            .getString("assistant_name", "MT CONTROL") ?: "MT CONTROL"
+            .getString("assistant_name", "Hey Babu") ?: "Hey Babu"
 
     private fun speak(message: String) {
         if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "mt_background_reply")
@@ -181,8 +186,8 @@ class WakeWordService : Service() {
                     openSystemPage(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(q))), "Google search")
                 }
                 else -> {
-                    speak("Command sun li. Is tarah ka AI jawab ya complex task abhi background mode mein supported nahi hai. App kholkar poochhein.")
-                    updateNotification("Heard: " + raw.take(70) + " — open app for AI tasks")
+                    speak("Maine suna: $raw. Ye kaam abhi mere offline commands mein nahi hai.")
+                    updateNotification("Offline command not supported: " + raw.take(60))
                 }
             }
         } catch (e: Exception) {
