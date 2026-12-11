@@ -57,6 +57,12 @@ class PhoneAccessibilityService : AccessibilityService() {
 
     private fun clickText(target: String): Boolean {
         val root = rootInActiveWindow ?: return false
+        val activePackage = root.packageName?.toString().orEmpty()
+        if (activePackage in setOf(
+                "com.android.permissioncontroller",
+                "com.google.android.permissioncontroller",
+                "com.android.packageinstaller"
+            )) return false
         val nodes = root.findAccessibilityNodeInfosByText(target)
         for (node in nodes) {
             var candidate: AccessibilityNodeInfo? = node
@@ -75,7 +81,7 @@ class PhoneAccessibilityService : AccessibilityService() {
     private fun typeIntoFocusedField(value: String): Boolean {
         val root = rootInActiveWindow ?: return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
-        if (!focused.isEditable || !focused.isEnabled) return false
+        if (!focused.isEditable || !focused.isEnabled || focused.isPassword) return false
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         }
@@ -134,7 +140,7 @@ class PhoneAccessibilityService : AccessibilityService() {
 
         fun tapVisibleText(target: String): Boolean {
             val service = active ?: return false
-            val blocked = listOf("pay", "payment", "send", "purchase", "buy", "delete", "remove account", "password", "security", "confirm", "subscribe")
+            val blocked = listOf("pay", "payment", "send", "purchase", "buy", "delete", "remove account", "password", "security", "confirm", "subscribe", "भुगतान", "खरीद", "भेज", "हटाएं", "डिलीट", "खाता हटाएं", "पासवर्ड", "सुरक्षा", "पुष्टि", "सब्सक्राइब")
             if (blocked.any { target.lowercase(Locale.ROOT).contains(it) }) return false
             return service.clickText(target)
         }
