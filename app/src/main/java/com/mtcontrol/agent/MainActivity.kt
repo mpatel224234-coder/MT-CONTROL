@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.app.role.RoleManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -26,7 +28,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
  private var ready=false
  override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);tts=TextToSpeech(this,this);ui()
   if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO,Manifest.permission.POST_NOTIFICATIONS),41)
-  if(intent?.getBooleanExtra("wake_detected",false)==true){output.text="BABU: Haan, boliye. Main sun raha hoon.";say("Haan, boliye. Main sun raha hoon.");listen()}
+  if(intent?.getBooleanExtra("wake_detected",false)==true || intent?.action==Intent.ACTION_ASSIST){output.text="BABU: Haan, boliye. Main sun raha hoon.";say("Haan, boliye. Main sun raha hoon.");listen()}
  }
  private fun ui(){
   val root=LinearLayout(this).apply{orientation=1;gravity=Gravity.CENTER_HORIZONTAL;setPadding(22,28,22,20);setBackgroundColor(0xFF080D18.toInt())}
@@ -38,11 +40,20 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
   val send=Button(this).apply{text="SEND";setOnClickListener{val q=input.text.toString().trim();input.setText("");if(q.isNotEmpty())process(q)}}
   val talk=Button(this).apply{text="🎙  TALK TO BABU";setOnClickListener{listen()}}
   val key=Button(this).apply{text=if(SecureKeyStore.get(this@MainActivity).isNullOrBlank())"CONNECT ONLINE AI" else "ONLINE AI CONNECTED • CHANGE KEY";setOnClickListener{keyDialog()}}
+  val role=Button(this).apply{text="SET BABU AS DEFAULT ASSISTANT";setOnClickListener{requestAssistantRole()}}
   val wake=Button(this).apply{text="ENABLE HEY BABU";setOnClickListener{if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){startForegroundService(Intent(this@MainActivity,WakeWordService::class.java));status.text="Wake listener starting…"}else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),41)}}
   val stop=Button(this).apply{text="STOP WAKE LISTENING";setOnClickListener{stopService(Intent(this@MainActivity,WakeWordService::class.java));status.text="Wake listener stopped"}}
-  listOf(logo,tagline,status,output,input,send,talk,key,wake,stop).forEach{root.addView(it,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT).apply{bottomMargin=7})}
+  listOf(logo,tagline,status,output,input,send,talk,key,role,wake,stop).forEach{root.addView(it,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT).apply{bottomMargin=7})}
   setContentView(ScrollView(this).apply{addView(root)})
  }
+ private fun requestAssistantRole(){
+  if(Build.VERSION.SDK_INT<29){status.text="Default assistant selection is not available on this Android version.";return}
+  val manager=getSystemService(RoleManager::class.java)
+  if(!manager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)){status.text="Android assistant role is unavailable on this device.";return}
+  if(manager.isRoleHeld(RoleManager.ROLE_ASSISTANT)){status.text="BABU is already the default assistant.";return}
+  startActivityForResult(manager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT),82)
+ }
+ override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){super.onActivityResult(requestCode,resultCode,data);if(requestCode==82)status.text=if(resultCode==RESULT_OK)"BABU selected as default assistant" else "Assistant role not changed"}
  private fun keyDialog(){
   val field=EditText(this).apply{hint="Paste your API key here";inputType= android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD}
   AlertDialog.Builder(this).setTitle("Connect online AI").setMessage("Key is encrypted on this phone. It is not saved in GitHub or inside the APK.").setView(field)

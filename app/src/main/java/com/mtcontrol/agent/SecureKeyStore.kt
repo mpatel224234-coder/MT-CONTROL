@@ -25,16 +25,11 @@ object SecureKeyStore{
   val all=cipher.iv+encrypted
   c.getSharedPreferences(prefs,Context.MODE_PRIVATE).edit().putString(entry,Base64.encodeToString(all,Base64.NO_WRAP)).apply()
  }
- fun get(c:Context):String? {
-  return try {
-   val stored=c.getSharedPreferences(prefs,Context.MODE_PRIVATE).getString(entry,null) ?: return null
-   val all=Base64.decode(stored,Base64.NO_WRAP)
-   if(all.size<=12) return null
-   val iv=all.copyOfRange(0,12);val body=all.copyOfRange(12,all.size)
-   val cipher=Cipher.getInstance("AES/GCM/NoPadding")
-   cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,iv))
-   String(cipher.doFinal(body),Charsets.UTF_8)
-  } catch(e:Exception) { null }
- }
+ fun get(c:Context):String?=try{
+  val stored=c.getSharedPreferences(prefs,Context.MODE_PRIVATE).getString(entry,null)?:return null
+  val all=Base64.decode(stored,Base64.NO_WRAP);val iv=all.copyOfRange(0,12);val body=all.copyOfRange(12,all.size)
+  val cipher=Cipher.getInstance("AES/GCM/NoPadding");cipher.init(Cipher.DECRYPT_MODE,key(),GCMParameterSpec(128,iv))
+  String(cipher.doFinal(body),Charsets.UTF_8)
+ }catch(e:Exception){null}
  fun clear(c:Context){c.getSharedPreferences(prefs,Context.MODE_PRIVATE).edit().remove(entry).apply()}
 }
