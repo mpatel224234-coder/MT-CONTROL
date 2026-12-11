@@ -140,15 +140,17 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun executeCommand(raw: String) {
-        val command = raw.trim()
-        transcriptView.text = "YOU\n$command\n\nMT CONTROL\nWorking…"
-        val c = command.lowercase(Locale.ROOT)
+        val originalCommand = raw.trim()
         val name = getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("assistant_name", null)
         if (name.isNullOrBlank()) {
             nameDialog()
             respond("Pehle apne assistant ka naam save kar dijiye.")
             return
         }
+        val wakePrefix = Regex("^" + Regex.escape(name) + "[\\s,.:;!?-]*", RegexOption.IGNORE_CASE)
+        val command = wakePrefix.replaceFirst(originalCommand, "").trim().ifBlank { originalCommand }
+        transcriptView.text = "YOU\\n$originalCommand\\n\\n$name\\nWorking…"
+        val c = command.lowercase(Locale.ROOT)
 
         when {
             c.contains("volume") || c.contains("आवाज़") || c.contains("आवाज") -> {
@@ -216,9 +218,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     }
 
     private fun respond(message: String) {
-        val name = getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("assistant_name", "MT CONTROL")
-        transcriptView.text = "MT CONTROL\n$message"
-        statusView.text = "AGENT READY\n$message"
+        val name = getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("assistant_name", "MT CONTROL") ?: "MT CONTROL"
+        transcriptView.text = "$name\\n$message"
+        statusView.text = "$name READY\\n$message"
         if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "mt_reply")
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
