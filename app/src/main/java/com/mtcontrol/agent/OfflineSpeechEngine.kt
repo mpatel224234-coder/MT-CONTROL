@@ -13,6 +13,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipInputStream
 
 /**
@@ -107,6 +108,16 @@ object OfflineSpeechEngine {
                 val recognizer = Recognizer(activeModel, 16000.0f)
                 val service = SpeechService(recognizer, 16000.0f)
                 speechService = service
+                val finished = AtomicBoolean(false)
+                fun finishUtterance(text: String) {
+                    if (!finished.compareAndSet(false, true)) return
+                    isListening = false
+                    if (speechService === service) speechService = null
+                    runCatching { service.stop() }
+                    runCatching { service.shutdown() }
+                    if (text.isNotBlank()) main.post { onFinal(text) }
+                    else main.post { onError("Awaaz samajh nahi aayi. Dobara boliye.") }
+                }
                 main.post {
                     onStatus("OFFLINE ${if (language == "hi") "HINDI" else "ENGLISH"} LISTENING")
                     onReady()
@@ -120,23 +131,29 @@ object OfflineSpeechEngine {
 
                     override fun onResult(hypothesis: String?) {
                         val text = parseText(hypothesis)
-                        if (text.isNotBlank()) main.post { onPartial(text) }
+                        if (text.isNotBlank()) finishUtterance(text)
                     }
 
                     override fun onFinalResult(hypothesis: String?) {
-                        val text = parseText(hypothesis)
-                        isListening = false
-                        main.post { onFinal(text) }
+                        finishUtterance(parseText(hypothesis))
                     }
 
                     override fun onError(exception: Exception?) {
-                        isListening = false
-                        main.post { onError(exception?.message ?: "Offline speech recognition error.") }
+                        if (finished.compareAndSet(false, true)) {
+                            isListening = false
+                            if (speechService === service) speechService = null
+                            runCatching { service.shutdown() }
+                            main.post { onError(exception?.message ?: "Offline speech recognition error.") }
+                        }
                     }
 
                     override fun onTimeout() {
-                        isListening = false
-                        main.post { onError("Listening timed out. Tap the microphone and try again.") }
+                        if (finished.compareAndSet(false, true)) {
+                            isListening = false
+                            if (speechService === service) speechService = null
+                            runCatching { service.shutdown() }
+                            main.post { onError("Listening timed out. Tap the microphone and try again.") }
+                        }
                     }
                 })
             } catch (e: Exception) {
