@@ -445,6 +445,7 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
                     .onFailure { respond("Calendar app open nahi ho paaya.") }
                 return true
             }
+        }
         when {
             c.matches(Regex(".*\\b(back|go back|पीछे जाओ|वापस जाओ)\\b.*")) -> {
                 respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_BACK)) "Back kar diya." else "Phone Control Accessibility enable kijiye.")
