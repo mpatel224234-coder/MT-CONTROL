@@ -360,9 +360,29 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
                 respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SWIPE_DOWN)) "Swipe down gesture bhej diya." else "Phone Control Accessibility enable kijiye.")
                 return true
             }
-            c.startsWith("tap ") || c.startsWith("click ") -> {
+            c.startsWith("tap ") || c.startsWith("click ") || c.startsWith("दबाओ ") -> {
                 val target = command.substringAfter(' ').trim()
                 respond(if (PhoneAccessibilityService.tapVisibleText(target)) "Tap action bhej diya: $target" else "Text nahi mila ya sensitive action block hua.")
+                return true
+            }
+            c.startsWith("type ") || c.startsWith("likho ") || c.startsWith("लिखो ") -> {
+                val value = command.substringAfter(' ').trim()
+                respond(if (PhoneAccessibilityService.typeText(value)) "Focused text field mein likh diya." else "Typing block hui: focused field sensitive ho sakta hai ya editable text field nahi hai.")
+                return true
+            }
+            c.contains("volume down") || c.contains("आवाज़ कम") || c.contains("आवाज कम") -> {
+                val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+                val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, (current - 1).coerceAtLeast(0), 0)
+                respond("Media volume kam kar diya.")
+                return true
+            }
+            c.contains("volume up") || c.contains("आवाज़ बढ़ाओ") || c.contains("आवाज बढ़ाओ") -> {
+                val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+                val current = audio.getStreamVolume(AudioManager.STREAM_MUSIC)
+                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                audio.setStreamVolume(AudioManager.STREAM_MUSIC, (current + 1).coerceAtMost(max), 0)
+                respond("Media volume badha diya.")
                 return true
             }
             c.contains("scroll up") || c.contains("upar scroll") || c.contains("ऊपर स्क्रॉल") -> {
