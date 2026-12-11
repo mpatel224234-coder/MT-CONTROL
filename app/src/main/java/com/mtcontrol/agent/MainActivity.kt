@@ -122,7 +122,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun handleWakeCommandIntent(source: Intent?) {
         val command = source?.getStringExtra(WakeWordService.EXTRA_WAKE_COMMAND)?.trim().orEmpty()
         if (command.isNotBlank()) {
-            source.removeExtra(WakeWordService.EXTRA_WAKE_COMMAND)
+            source?.removeExtra(WakeWordService.EXTRA_WAKE_COMMAND)
             executeCommand(command)
         }
     }
