@@ -1,28 +1,7 @@
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-}
-
+plugins { id("com.android.application"); id("org.jetbrains.kotlin.android") }
 android {
-    namespace = "com.mtcontrol.agent"
-    compileSdk = 35
-
-    defaultConfig {
-        applicationId = "com.mtcontrol.agent"
-        minSdk = 26
-        targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
-    }
-
-    compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_17
-        targetCompatibility = JavaVersion.VERSION_17
-    }
-    kotlinOptions { jvmTarget = "17" }
-}
-
-dependencies {
-    implementation("net.java.dev.jna:jna:5.18.1@aar")
-    implementation("com.alphacephei:vosk-android:0.3.75@aar")
+ namespace="com.mtcontrol.agent"; compileSdk=35
+ defaultConfig { applicationId="com.mtcontrol.agent"; minSdk=26; targetSdk=35; versionCode=4; versionName="1.0.0-babu-alpha" }
+ compileOptions { sourceCompatibility=JavaVersion.VERSION_17; targetCompatibility=JavaVersion.VERSION_17 }
+ kotlinOptions { jvmTarget="17" }
 }
