@@ -16,6 +16,14 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
+import android.util.Base64
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 import android.text.InputType
 import android.view.Gravity
 import android.view.View
@@ -271,7 +279,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val wakePrefix = Regex("^" + Regex.escape(name) + "[\\s,.:;!?-]*", RegexOption.IGNORE_CASE)
         val clean = wakePrefix.replaceFirst(raw.trim(), "").trim().ifBlank { raw.trim() }
         if (handleLocalCommand(clean)) return
-        val key = getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("groq_api_key", null)
+        val key = getGroqApiKey()
         if (key.isNullOrBlank()) {
             transcriptView.text = "YOU\\n$raw\\n\\n$name\\nFree AI model connect karna baaki hai."
             respond("Free AI chat ke liye Groq key connect karein. Phone ke built-in commands key ke bina bhi chalenge.")
@@ -589,12 +597,53 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
             }
         }
     }
+    private fun getGroqApiKey(): String? {
+        val prefs = getSharedPreferences("mt_control_settings", MODE_PRIVATE)
+        val encrypted = prefs.getString("groq_api_key_enc", null)
+        if (!encrypted.isNullOrBlank()) {
+            return runCatching {
+                val parts = encrypted.split(".")
+                require(parts.size == 2)
+                val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+                val cipherText = Base64.decode(parts[1], Base64.NO_WRAP)
+                val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+                cipher.init(Cipher.DECRYPT_MODE, getOrCreateApiKeySecret(), GCMParameterSpec(128, iv))
+                String(cipher.doFinal(cipherText), Charsets.UTF_8)
+            }.getOrNull()
+        }
+        val legacy = prefs.getString("groq_api_key", null)
+        if (!legacy.isNullOrBlank()) { saveGroqApiKey(legacy); return legacy }
+        return null
+    }
+
+    private fun saveGroqApiKey(value: String) {
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, getOrCreateApiKeySecret())
+        val encrypted = cipher.doFinal(value.toByteArray(Charsets.UTF_8))
+        val packed = Base64.encodeToString(cipher.iv, Base64.NO_WRAP) + "." + Base64.encodeToString(encrypted, Base64.NO_WRAP)
+        getSharedPreferences("mt_control_settings", MODE_PRIVATE).edit()
+            .putString("groq_api_key_enc", packed).remove("groq_api_key").apply()
+    }
+
+    private fun getOrCreateApiKeySecret(): SecretKey {
+        val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+        val alias = "mt_control_groq_api_key"
+        val existing = store.getKey(alias, null) as? SecretKey
+        if (existing != null) return existing
+        val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+        generator.init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true).build())
+        return generator.generateKey()
+    }
+
     private fun apiKeyDialog() {
         val input = EditText(this).apply {
             hint = "Groq API key"
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             setSingleLine(true)
-            setText(getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("groq_api_key", ""))
+            setText(getGroqApiKey().orEmpty())
         }
         AlertDialog.Builder(this)
             .setTitle("Connect free AI brain")
@@ -604,7 +653,7 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
             .setPositiveButton("Save") { _, _ ->
                 val value = input.text.toString().trim()
                 if (value.isNotEmpty()) {
-                    getSharedPreferences("mt_control_settings", MODE_PRIVATE).edit().putString("groq_api_key", value).apply()
+                    saveGroqApiKey(value)
                     respond("Groq AI key save ho gayi. Ab text ya voice se sawal pooch sakte hain.")
                 } else respond("API key blank hai.")
             }.show()
@@ -673,7 +722,7 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
     private fun updateStatus() {
         val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val accessibility = PhoneAccessibilityService.isEnabled(this)
-        val aiReady = !getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("groq_api_key", null).isNullOrBlank()
+        val aiReady = !getGroqApiKey().isNullOrBlank()
         val lang = selectedSpeechLanguage()
         val speechReady = OfflineSpeechEngine.isModelInstalled(this, lang)
         statusView.text = "MICROPHONE: ${if (mic) "ALLOWED" else "NOT ALLOWED"}" +
