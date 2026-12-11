@@ -12,6 +12,7 @@ import android.net.Uri
 import android.provider.Settings
 import android.provider.AlarmClock
 import android.speech.tts.TextToSpeech
+import android.speech.tts.UtteranceProgressListener
 import java.util.Locale
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -40,13 +41,35 @@ class WakeWordService : Service() {
     private var awaitingCommand = false
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    @Volatile private var speaking = false
 
     override fun onCreate() {
         super.onCreate()
         createNotificationChannel()
         tts = TextToSpeech(this) { status ->
             ttsReady = status == TextToSpeech.SUCCESS
-            if (ttsReady) tts?.language = Locale("hi", "IN")
+            if (ttsReady) {
+                tts?.language = Locale("hi", "IN")
+                tts?.setSpeechRate(0.94f)
+                tts?.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
+                    override fun onStart(utteranceId: String?) {
+                        speaking = true
+                    }
+                    override fun onDone(utteranceId: String?) {
+                        speaking = false
+                        handler.postDelayed({
+                            if (active && !listening) listenAgain()
+                        }, 350L)
+                    }
+                    @Deprecated("Deprecated in Java")
+                    override fun onError(utteranceId: String?) {
+                        speaking = false
+                        handler.postDelayed({
+                            if (active && !listening) listenAgain()
+                        }, 900L)
+                    }
+                })
+            }
         }
     }
 
@@ -68,7 +91,7 @@ class WakeWordService : Service() {
     }
 
     private fun listenAgain() {
-        if (!active || listening) return
+        if (!active || listening || speaking) return
         val language = getSharedPreferences("mt_control_settings", MODE_PRIVATE)
             .getString("speech_language", "hi") ?: "hi"
         listening = true
@@ -82,28 +105,39 @@ class WakeWordService : Service() {
                 listening = false
                 if (active) {
                     val lower = phrase.lowercase(Locale.ROOT)
-                    val wakeWords = listOf("hey babu", "hey baboo", "हे बाबू", "हे बाबु",
-                        assistantName().lowercase(Locale.ROOT))
+                    val wakeWords = listOf(
+                        "hey babu", "hey baboo", "हे बाबू", "हे बाबु",
+                        assistantName().lowercase(Locale.ROOT)
+                    )
                     val matchedWakeWord = wakeWords.firstOrNull { it.isNotBlank() && lower.contains(it) }
+                    var commandQueued = false
                     if (matchedWakeWord != null) {
                         val position = lower.indexOf(matchedWakeWord)
                         val command = phrase.substring((position + matchedWakeWord.length).coerceAtMost(phrase.length))
                             .trim().trimStart(',', '.', ':', ';', '!', '?', '-')
                         if (command.isBlank()) {
                             awaitingCommand = true
+                            updateNotification("Hey Babu active — listening for your command")
                             speak("Haan, boliye. Main sun raha hoon.")
-                            updateNotification("Hey Babu active — say your command")
                         } else {
                             awaitingCommand = false
-                            runCommand(command)
+                            commandQueued = true
+                            updateNotification("Command received — processing in 1 second")
+                            handler.postDelayed({
+                                if (active) runCommand(command)
+                            }, 1000L)
                         }
                     } else if (awaitingCommand) {
                         awaitingCommand = false
-                        runCommand(phrase)
+                        commandQueued = true
+                        updateNotification("Command received — processing in 1 second")
+                        handler.postDelayed({
+                            if (active) runCommand(phrase)
+                        }, 1000L)
                     }
-                    // Keep the microphone loop alive after every utterance. A short pause
-                    // lets Android TTS finish "Haan, boliye" before recognition resumes.
-                    handler.postDelayed({ listenAgain() }, if (awaitingCommand) 900L else 1300L)
+                    if (!commandQueued && !awaitingCommand) {
+                        handler.postDelayed({ listenAgain() }, 650L)
+                    }
                 }
             },
             onError = { _ ->
@@ -121,7 +155,14 @@ class WakeWordService : Service() {
             .getString("assistant_name", "Hey Babu") ?: "Hey Babu"
 
     private fun speak(message: String) {
-        if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "mt_background_reply")
+        if (ttsReady) {
+            speaking = true
+            tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "mt_background_reply")
+        } else {
+            handler.postDelayed({
+                if (active && !listening) listenAgain()
+            }, 1400L)
+        }
     }
 
     private fun runCommand(raw: String) {
