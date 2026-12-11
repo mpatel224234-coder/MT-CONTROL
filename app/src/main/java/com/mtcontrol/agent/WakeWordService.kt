@@ -21,9 +21,20 @@ import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
+import android.util.Base64
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
+import java.util.concurrent.Executors
 
 class WakeWordService : Service() {
     private val handler = Handler(Looper.getMainLooper())
+    private val networkExecutor = Executors.newSingleThreadExecutor()
     @Volatile private var active = false
     private var listening = false
     private var awaitingCommand = false
@@ -185,15 +196,81 @@ class WakeWordService : Service() {
                     val q = raw.replace(Regex("(?i)search|google|please|सर्च|खोजो"), "").trim()
                     openSystemPage(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(q))), "Google search")
                 }
-                else -> {
-                    speak("Maine suna: $raw. Ye kaam abhi mere offline commands mein nahi hai.")
-                    updateNotification("Offline command not supported: " + raw.take(60))
-                }
+                else -> askOnlineAssistant(raw)
             }
         } catch (e: Exception) {
             speak("Ye command abhi background se complete nahi ho paayi.")
             updateNotification("Could not run command: " + raw.take(60))
         }
+    }
+
+    private fun askOnlineAssistant(userText: String) {
+        val key = getGroqApiKey()
+        if (key.isNullOrBlank()) {
+            speak("Online AI ke liye MT CONTROL app mein apni Groq API key add kijiye.")
+            updateNotification("AI key missing — open MT CONTROL settings")
+            return
+        }
+        updateNotification("Thinking online…")
+        networkExecutor.execute {
+            var connection: HttpURLConnection? = null
+            try {
+                connection = (URL("https://api.groq.com/openai/v1/chat/completions").openConnection() as HttpURLConnection).apply {
+                    requestMethod = "POST"
+                    connectTimeout = 12000
+                    readTimeout = 20000
+                    doOutput = true
+                    setRequestProperty("Authorization", "Bearer $key")
+                    setRequestProperty("Content-Type", "application/json")
+                }
+                val payload = JSONObject()
+                    .put("model", "openai/gpt-oss-20b")
+                    .put("temperature", 0.5)
+                    .put("max_tokens", 350)
+                    .put("messages", JSONArray()
+                        .put(JSONObject().put("role", "system").put("content",
+                            "You are Hey Babu, a concise helpful Hindi-English Hinglish Android voice assistant. Reply naturally in the user's language, in 1-3 short spoken sentences. Do not claim you performed phone actions unless the app confirms it."))
+                        .put(JSONObject().put("role", "user").put("content", userText)))
+                connection.outputStream.use { it.write(payload.toString().toByteArray(Charsets.UTF_8)) }
+                val code = connection.responseCode
+                val stream = if (code in 200..299) connection.inputStream else connection.errorStream
+                val body = stream?.bufferedReader()?.use { it.readText() }.orEmpty()
+                if (code !in 200..299) throw IllegalStateException("AI request failed ($code)")
+                val reply = JSONObject(body).getJSONArray("choices").getJSONObject(0)
+                    .getJSONObject("message").getString("content").trim()
+                handler.post {
+                    if (active && reply.isNotBlank()) {
+                        speak(reply)
+                        updateNotification("Hey Babu: " + reply.take(90))
+                    }
+                }
+            } catch (_: Exception) {
+                handler.post {
+                    if (active) {
+                        speak("Internet ya AI server se connection nahi ho paaya. Dobara boliye.")
+                        updateNotification("Online AI connection failed")
+                    }
+                }
+            } finally {
+                connection?.disconnect()
+            }
+        }
+    }
+
+    private fun getGroqApiKey(): String? {
+        val prefs = getSharedPreferences("mt_control_settings", MODE_PRIVATE)
+        val encrypted = prefs.getString("groq_api_key_enc", null) ?: return null
+        return runCatching {
+            val parts = encrypted.split(".")
+            require(parts.size == 2)
+            val iv = Base64.decode(parts[0], Base64.NO_WRAP)
+            val cipherText = Base64.decode(parts[1], Base64.NO_WRAP)
+            val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+            val secret = store.getKey("mt_control_groq_api_key", null) as SecretKey
+            val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+            cipher.init(Cipher.DECRYPT_MODE, secret, GCMParameterSpec(128, iv))
+            String(cipher.doFinal(cipherText), Charsets.UTF_8)
+        }.getOrNull()
     }
 
     private fun openSystemPage(intent: Intent, label: String) {
