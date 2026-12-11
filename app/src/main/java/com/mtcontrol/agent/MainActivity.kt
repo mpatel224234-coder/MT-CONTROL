@@ -7,6 +7,8 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.speech.RecognitionListener
 import android.speech.RecognizerIntent
@@ -220,7 +222,7 @@ The selected voice persona is ${getSelectedGender()}.
 Understand Hindi, English and Hinglish; reply in the user's language.
 Use recent conversation context and return ONLY a valid JSON object with keys:
 reply (string), action (one of NONE, GOOGLE_SEARCH, YOUTUBE_SEARCH, OPEN_APP, OPEN_URL, SET_VOLUME, SCROLL_DOWN, SCROLL_UP, SWIPE_DOWN, SWIPE_UP, READ_SCREEN, TAP_TEXT, TYPE_TEXT, BACK, HOME),
-query (string), app (string), url (string), percent (integer).
+query (string), app (string), url (string), percent (integer), steps (array of up to 5 action objects with action/query/app/url/percent).
 For ordinary conversation use NONE. For Google or YouTube searches use the matching action and concise query.
 For app opening use OPEN_APP and app label. For volume use SET_VOLUME and percent 0-100. For reading the current visible screen use READ_SCREEN. For clicking a visible non-sensitive label use TAP_TEXT and query with its exact text. For typing into an already focused text field use TYPE_TEXT and query with the text. For gesture swipes use SWIPE_UP or SWIPE_DOWN.
 Never claim an action succeeded before it runs. Never invent search results.
@@ -256,11 +258,19 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
                 val app = result.optString("app", "")
                 val url = result.optString("url", "")
                 val percent = result.optInt("percent", -1)
+                val stepsJson = result.optJSONArray("steps")
+                val steps = mutableListOf<JSONObject>()
+                if (stepsJson != null) {
+                    for (index in 0 until minOf(stepsJson.length(), 5)) {
+                        steps.add(stepsJson.optJSONObject(index) ?: continue)
+                    }
+                }
                 runOnUiThread {
                     conversationHistory.add("User: $clean")
                     conversationHistory.add("Assistant: $reply")
                     if (conversationHistory.size > 20) conversationHistory.subList(0, conversationHistory.size - 20).clear()
-                    performModelAction(action, query, app, url, percent, reply)
+                    if (steps.isNotEmpty()) executeActionPlan(steps, 0, reply, true)
+                    else performModelAction(action, query, app, url, percent, reply)
                 }
             } catch (e: Exception) {
                 runOnUiThread {
@@ -346,6 +356,67 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
             }
         }
         return false
+    }
+
+    private fun executeActionPlan(steps: List<JSONObject>, index: Int, finalReply: String, allPreviousSucceeded: Boolean) {
+        if (index >= steps.size) {
+            respond(if (allPreviousSucceeded) "Requested phone actions were sent. $finalReply" else "I could not send every step. $finalReply")
+            return
+        }
+        val step = steps[index]
+        val success = performPlannedAction(step)
+        statusView.text = "ACTION PLAN\\nStep ${index + 1} of ${steps.size}: ${step.optString("action")}"
+        Handler(Looper.getMainLooper()).postDelayed({
+            executeActionPlan(steps, index + 1, finalReply, allPreviousSucceeded && success)
+        }, 1100L)
+    }
+
+    private fun performPlannedAction(step: JSONObject): Boolean {
+        val action = step.optString("action", "NONE").uppercase(Locale.ROOT)
+        val query = step.optString("query", "")
+        val app = step.optString("app", "")
+        val url = step.optString("url", "")
+        val percent = step.optInt("percent", -1)
+        return runCatching {
+            when (action) {
+                "GOOGLE_SEARCH" -> {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/search?q=" + Uri.encode(query))))
+                    true
+                }
+                "YOUTUBE_SEARCH" -> {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/results?search_query=" + Uri.encode(query))))
+                    true
+                }
+                "OPEN_APP" -> launchByLabel(app, false)
+                "OPEN_URL" -> {
+                    val parsed = Uri.parse(url)
+                    if (parsed.scheme == "https" || parsed.scheme == "http") {
+                        startActivity(Intent(Intent.ACTION_VIEW, parsed)); true
+                    } else false
+                }
+                "SET_VOLUME" -> {
+                    if (percent !in 0..100) false else {
+                        val audio = getSystemService(AUDIO_SERVICE) as AudioManager
+                        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+                        audio.setStreamVolume(AudioManager.STREAM_MUSIC, (max * percent / 100f).toInt(), 0)
+                        true
+                    }
+                }
+                "SCROLL_DOWN" -> PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SCROLL_DOWN)
+                "SCROLL_UP" -> PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SCROLL_UP)
+                "SWIPE_DOWN" -> PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SWIPE_DOWN)
+                "SWIPE_UP" -> PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_SWIPE_UP)
+                "BACK" -> PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_BACK)
+                "HOME" -> PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_HOME)
+                "READ_SCREEN" -> {
+                    conversationHistory.add("Visible screen: " + PhoneAccessibilityService.readScreen().take(900))
+                    true
+                }
+                "TAP_TEXT" -> PhoneAccessibilityService.tapVisibleText(query)
+                "TYPE_TEXT" -> PhoneAccessibilityService.typeText(query)
+                else -> false
+            }
+        }.getOrDefault(false)
     }
 
     private fun performModelAction(action: String, query: String, app: String, url: String, percent: Int, reply: String) {
@@ -459,7 +530,7 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
         else respond("$title app is phone par nahi mila.")
     }
 
-    private fun launchByLabel(query: String): Boolean {
+    private fun launchByLabel(query: String, announce: Boolean = true): Boolean {
         val apps = packageManager.getInstalledApplications(PackageManager.GET_META_DATA)
         val match = apps.firstOrNull {
             val label = packageManager.getApplicationLabel(it).toString()
@@ -467,7 +538,7 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
         } ?: return false
         val launch = packageManager.getLaunchIntentForPackage(match.packageName) ?: return false
         startActivity(launch)
-        respond(packageManager.getApplicationLabel(match).toString() + " open kar diya.")
+        if (announce) respond(packageManager.getApplicationLabel(match).toString() + " open kar diya.")
         return true
     }
 
