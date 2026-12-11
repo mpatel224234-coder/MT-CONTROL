@@ -173,48 +173,47 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val wakePrefix = Regex("^" + Regex.escape(name) + "[\\s,.:;!?-]*", RegexOption.IGNORE_CASE)
         val clean = wakePrefix.replaceFirst(raw.trim(), "").trim().ifBlank { raw.trim() }
+        if (handleLocalCommand(clean)) return
         transcriptView.text = "YOU\\n$raw\\n\\n$name\\nThinking…"
-        statusView.text = "AI MODEL\\nThinking…"
+        statusView.text = "FREE AI MODEL\\nThinking…"
         Thread {
             try {
                 val history = conversationHistory.takeLast(8).joinToString("\\n")
-                val instruction = """
-You are the conversational voice assistant inside MT CONTROL, a personal Android phone assistant.
-The selected agent persona is ${getSelectedGender()}. Use a naturally ${getSelectedGender()}-presenting conversational style without stereotypes.
-Understand Hindi, English and Hinglish. Reply naturally in the same language style as the user.
-Use recent conversation context. If the user asks what a voice assistant is, explain it simply.
-You may request only one supported action when the user clearly asks for a phone task.
-Return ONLY valid JSON with keys: reply (string), action (one of NONE, GOOGLE_SEARCH, YOUTUBE_SEARCH, OPEN_APP, OPEN_URL, SET_VOLUME, SCROLL_DOWN, SCROLL_UP, BACK, HOME), query (string), app (string), url (string), percent (integer).
-For ordinary questions/conversation set action=NONE and answer helpfully in reply.
-For Google search set action=GOOGLE_SEARCH and query to concise search terms.
-For YouTube music/video request set action=YOUTUBE_SEARCH and query to the requested title/topic.
-For app opening set action=OPEN_APP and app to the app name.
-For volume set action=SET_VOLUME and percent 0-100.
-For scroll/back/home use the matching action.
-Never claim an action succeeded; reply should say what you are about to do or what you understood. Never invent web search results. Do not request or perform sending messages, calls, purchases, payments, deleting data, changing security settings or other sensitive actions; explain that the user must do those manually and confirm any consequential action.
-Recent conversation:
-$history
-User: $clean
+                val systemPrompt = """
+You are MT CONTROL, a practical Android voice assistant.
+The selected voice persona is ${getSelectedGender()}.
+Understand Hindi, English and Hinglish; reply in the user's language.
+Use recent conversation context and return ONLY a valid JSON object with keys:
+reply (string), action (one of NONE, GOOGLE_SEARCH, YOUTUBE_SEARCH, OPEN_APP, OPEN_URL, SET_VOLUME, SCROLL_DOWN, SCROLL_UP, BACK, HOME),
+query (string), app (string), url (string), percent (integer).
+For ordinary conversation use NONE. For Google or YouTube searches use the matching action and concise query.
+For app opening use OPEN_APP and app label. For volume use SET_VOLUME and percent 0-100.
+Never claim an action succeeded before it runs. Never invent search results.
+Do not initiate calls, messages, purchases, payments, deletion, or security changes.
 """.trimIndent()
                 val body = JSONObject()
-                    .put("contents", JSONArray().put(JSONObject().put("role", "user").put("parts", JSONArray().put(JSONObject().put("text", instruction)))))
-                    .put("generationConfig", JSONObject().put("responseMimeType", "application/json").put("temperature", 0.35))
-                val connection = (URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=" + Uri.encode(key)).openConnection() as HttpURLConnection).apply {
+                    .put("model", "openai/gpt-oss-20b")
+                    .put("messages", JSONArray()
+                        .put(JSONObject().put("role", "system").put("content", systemPrompt))
+                        .put(JSONObject().put("role", "user").put("content", "Recent conversation:\\n$history\\nUser: $clean")))
+                    .put("response_format", JSONObject().put("type", "json_object"))
+                    .put("temperature", 0.35)
+                val connection = (URL("https://api.groq.com/openai/v1/chat/completions").openConnection() as HttpURLConnection).apply {
                     requestMethod = "POST"
                     connectTimeout = 20000
                     readTimeout = 30000
                     doOutput = true
                     setRequestProperty("Content-Type", "application/json; charset=utf-8")
+                    setRequestProperty("Authorization", "Bearer $key")
                 }
                 connection.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
                 val code = connection.responseCode
                 val stream = if (code in 200..299) connection.inputStream else connection.errorStream
                 val responseText = stream.bufferedReader().use { it.readText() }
                 connection.disconnect()
-                if (code !in 200..299) throw IllegalStateException("AI service error $code: " + responseText.take(300))
-                val modelText = JSONObject(responseText).getJSONArray("candidates")
-                    .getJSONObject(0).getJSONObject("content").getJSONArray("parts")
-                    .getJSONObject(0).getString("text")
+                if (code !in 200..299) throw IllegalStateException("Groq API error $code: " + responseText.take(300))
+                val modelText = JSONObject(responseText).getJSONArray("choices")
+                    .getJSONObject(0).getJSONObject("message").getString("content")
                 val result = JSONObject(modelText.trim().removePrefix("```json").removePrefix("```").removeSuffix("```").trim())
                 val reply = result.optString("reply", "Main aapki baat samajh raha hoon.")
                 val action = result.optString("action", "NONE").uppercase(Locale.ROOT)
