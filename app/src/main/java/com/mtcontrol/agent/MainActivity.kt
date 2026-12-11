@@ -14,6 +14,7 @@ import android.provider.Settings
 import android.speech.tts.TextToSpeech
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.text.InputType
 import android.view.Gravity
@@ -48,7 +49,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(22, 22, 22, 20)
-            setBackgroundColor(bg)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(bg, Color.rgb(12, 28, 48)))
         }
         root.addView(label("MT CONTROL  /  PERSONAL PHONE AGENT", 12, cyan, true))
         root.addView(label("Your phone. Your command.", 27, Color.WHITE, true).apply {
@@ -88,7 +89,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             hint = "Type a message or command…"
             setTextColor(Color.WHITE); setHintTextColor(muted)
             setPadding(16, 14, 16, 14)
-            setBackgroundColor(panel)
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(17, 29, 48))
+                cornerRadius = 16f
+                setStroke(1, Color.argb(75, 92, 220, 255))
+            }
         }
         root.addView(messageInput, marginTop(12))
         root.addView(actionButton("SEND TO AI  ➤", cyan) {
@@ -650,13 +655,30 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
 
     private fun card(title: String, detail: String) = TextView(this).apply {
         text = "$title\n$detail"; textSize = 14f; setTextColor(Color.WHITE)
-        setPadding(18, 17, 18, 17); setBackgroundColor(panel)
+        setPadding(18, 17, 18, 17)
+        background = GradientDrawable(
+            GradientDrawable.Orientation.LEFT_RIGHT,
+            intArrayOf(Color.rgb(24, 39, 62), Color.rgb(13, 25, 43))
+        ).apply {
+            cornerRadius = 22f
+            setStroke(1, Color.argb(55, 92, 220, 255))
+        }
+        elevation = 3f
     }
 
     private fun actionButton(value: String, color: Int, action: () -> Unit) = TextView(this).apply {
         text = value; textSize = 14f; setTextColor(if (color == cyan) bg else Color.WHITE)
         setTypeface(typeface, Typeface.BOLD); gravity = Gravity.CENTER
-        setPadding(15, 17, 15, 17); setBackgroundColor(color); isClickable = true
+        setPadding(15, 17, 15, 17)
+        val colors = if (color == cyan) intArrayOf(Color.rgb(117, 231, 255), Color.rgb(52, 177, 224))
+            else intArrayOf(Color.rgb(29, 48, 74), Color.rgb(18, 31, 52))
+        background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, colors).apply {
+            cornerRadius = 18f
+            setStroke(1, Color.argb(65, 92, 220, 255))
+        }
+        elevation = 4f
+        isClickable = true
+        layoutParams = LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8 }
         setOnClickListener { action() }
     }
 
