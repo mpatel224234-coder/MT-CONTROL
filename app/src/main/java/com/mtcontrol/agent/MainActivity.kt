@@ -73,6 +73,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(actionButton("SET / CHANGE ASSISTANT NAME", Color.rgb(35, 57, 83)) { nameDialog() })
         root.addView(actionButton("CONNECT FREE AI BRAIN  •  GROQ", Color.rgb(35, 57, 83)) { apiKeyDialog() })
         root.addView(actionButton("CHOOSE AGENT VOICE  •  MALE / FEMALE", Color.rgb(35, 57, 83)) { voiceDialog() })
+        root.addView(actionButton("CHOOSE OFFLINE SPEECH LANGUAGE  •  HINDI / ENGLISH", Color.rgb(35, 57, 83)) { speechLanguageDialog() })
 
         root.addView(label("VOICE CONSOLE", 11, cyan, true).apply { setPadding(0, 24, 0, 8) })
         talkButton = actionButton("●  TAP TO SPEAK", cyan) { startListening() }
@@ -118,44 +119,78 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun selectedSpeechLanguage(): String =
+        getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("speech_language", "hi") ?: "hi"
+
+    private fun speechLanguageDialog() {
+        val choices = arrayOf("Hindi — offline model (~42 MB)", "English (India) — offline model (~36 MB)")
+        val selected = if (selectedSpeechLanguage() == "hi") 0 else 1
+        AlertDialog.Builder(this)
+            .setTitle("Offline speech language")
+            .setMessage("Speech recognition runs on this phone after the selected model downloads once. You can change this later.")
+            .setSingleChoiceItems(choices, selected) { dialog, which ->
+                val lang = if (which == 0) "hi" else "en"
+                getSharedPreferences("mt_control_settings", MODE_PRIVATE).edit().putString("speech_language", lang).apply()
+                dialog.dismiss()
+                updateSpeechLanguageButton()
+                respond(if (lang == "hi") "Hindi offline speech selected." else "Indian English offline speech selected.")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun updateSpeechLanguageButton() {
+        if (::statusView.isInitialized) {
+            val lang = if (selectedSpeechLanguage() == "hi") "HINDI" else "ENGLISH INDIA"
+            statusView.text = statusView.text.toString() + "\\nOFFLINE SPEECH: $lang"
+        }
+    }
+
     private fun startListening() {
+        if (OfflineSpeechEngine.isListening) {
+            OfflineSpeechEngine.stop()
+            talkButton.text = "●  TAP TO SPEAK"
+            statusView.text = "OFFLINE SPEECH STOPPED"
+            return
+        }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 101)
             return
         }
-        if (!SpeechRecognizer.isRecognitionAvailable(this)) {
-            respond("Is device par speech recognition service available nahi hai.")
+        val language = selectedSpeechLanguage()
+        if (OfflineSpeechEngine.isModelInstalled(this, language)) {
+            startOfflineRecognition(language)
             return
         }
-        speech?.destroy()
-        speech = SpeechRecognizer.createSpeechRecognizer(this)
-        speech?.setRecognitionListener(object : RecognitionListener {
-            override fun onReadyForSpeech(params: Bundle?) { statusView.text = "LISTENING\nSpeak now…"; talkButton.text = "◉  LISTENING…" }
-            override fun onBeginningOfSpeech() {}
-            override fun onRmsChanged(rmsdB: Float) {}
-            override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() { talkButton.text = "●  TAP TO SPEAK" }
-            override fun onError(error: Int) {
+        val size = if (language == "hi") "about 42 MB" else "about 36 MB"
+        AlertDialog.Builder(this)
+            .setTitle("Download offline speech model?")
+            .setMessage("The first-time $size model download is required. After installation, speech recognition for this language works offline. Wi-Fi is recommended.")
+            .setNegativeButton("Not now", null)
+            .setPositiveButton("Download") { _, _ -> startOfflineRecognition(language) }
+            .show()
+    }
+
+    private fun startOfflineRecognition(language: String) {
+        talkButton.text = "◉  PREPARING OFFLINE VOICE…"
+        statusView.text = "PREPARING OFFLINE SPEECH MODEL"
+        OfflineSpeechEngine.listen(
+            this,
+            language,
+            onStatus = { message -> statusView.text = message },
+            onReady = { talkButton.text = "◉  LISTENING OFFLINE…" },
+            onPartial = { partial -> transcriptView.text = "YOU\\n$partial\\n\\nListening…" },
+            onFinal = { spoken ->
                 talkButton.text = "●  TAP TO SPEAK"
-                statusView.text = "VOICE INPUT READY\nTry again or use a quick command."
-            }
-            override fun onResults(results: Bundle?) {
+                if (spoken.isNotBlank()) executeCommand(spoken)
+                else respond("Awaaz samajh nahi aayi. Dobara boliye.")
+            },
+            onError = { error ->
                 talkButton.text = "●  TAP TO SPEAK"
-                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull()
-                if (!spoken.isNullOrBlank()) executeCommand(spoken) else respond("Command samajh nahi aaya. Dobara boliye.")
+                statusView.text = "OFFLINE SPEECH ERROR"
+                respond("Offline voice error: $error")
             }
-            override fun onPartialResults(partialResults: Bundle?) {}
-            override fun onEvent(eventType: Int, params: Bundle?) {}
-        })
-        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "hi-IN")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "hi-IN")
-            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-            putExtra(RecognizerIntent.EXTRA_PROMPT, "Hindi or English command")
-            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3)
-        }
-        speech?.startListening(intent)
+        )
     }
 
     private fun executeCommand(raw: String) {
@@ -507,6 +542,7 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
 
     override fun onDestroy() {
         speech?.destroy()
+        OfflineSpeechEngine.stop()
         tts?.stop(); tts?.shutdown()
         super.onDestroy()
     }
