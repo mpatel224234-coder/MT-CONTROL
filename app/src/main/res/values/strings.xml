@@ -1,4 +1,4 @@
 <resources>
     <string name="app_name">MT CONTROL</string>
-    <string name="accessibility_description">Allows MT CONTROL to understand visible screen elements and perform user-requested navigation and gestures.</string>
+    <string name="accessibility_description">Allows the user's personal voice assistant to understand visible screen elements and perform user-requested navigation and gestures.</string>
 </resources>
