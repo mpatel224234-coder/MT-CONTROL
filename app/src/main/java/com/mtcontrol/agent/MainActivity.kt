@@ -454,15 +454,20 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
 
     private fun executeActionPlan(steps: List<JSONObject>, index: Int, finalReply: String, allPreviousSucceeded: Boolean) {
         if (index >= steps.size) {
-            respond(if (allPreviousSucceeded) "Requested phone actions were sent. $finalReply" else "I could not send every step. $finalReply")
+            respond("Plan ke sabhi supported actions bhej diye gaye. $finalReply")
             return
         }
         val step = steps[index]
+        val action = step.optString("action", "NONE").uppercase(Locale.ROOT)
         val success = performPlannedAction(step)
-        statusView.text = "ACTION PLAN\\nStep ${index + 1} of ${steps.size}: ${step.optString("action")}"
+        statusView.text = "ACTION PLAN\\nStep ${index + 1}/${steps.size}: $action — ${if (success) "sent" else "failed"}"
+        if (!success) {
+            respond("Step ${index + 1} ($action) execute nahi hua. Reliability ke liye baaki steps rok diye. $finalReply")
+            return
+        }
         Handler(Looper.getMainLooper()).postDelayed({
-            executeActionPlan(steps, index + 1, finalReply, allPreviousSucceeded && success)
-        }, 1100L)
+            executeActionPlan(steps, index + 1, finalReply, allPreviousSucceeded)
+        }, 900L)
     }
 
     private fun performPlannedAction(step: JSONObject): Boolean {
