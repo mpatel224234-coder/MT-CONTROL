@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.app.role.RoleManager
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -12,6 +14,7 @@ import android.os.Looper
 import android.speech.*
 import android.speech.tts.TextToSpeech
 import android.view.Gravity
+import android.view.View
 import android.view.ViewGroup
 import android.widget.*
 import java.util.Locale
@@ -26,25 +29,55 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
  private val worker=Executors.newSingleThreadExecutor()
  private val ui=Handler(Looper.getMainLooper())
  private var ready=false
- override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);tts=TextToSpeech(this,this);ui()
+ private val ink=Color.rgb(238,245,255)
+ private val muted=Color.rgb(151,172,201)
+ private val cyan=Color.rgb(112,220,255)
+ override fun onCreate(savedInstanceState:Bundle?){super.onCreate(savedInstanceState);window.statusBarColor=Color.rgb(7,12,26);window.navigationBarColor=Color.rgb(7,12,26);if(Build.VERSION.SDK_INT>=29)window.isNavigationBarContrastEnforced=false;tts=TextToSpeech(this,this);ui()
   if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED)requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO,Manifest.permission.POST_NOTIFICATIONS),41)
   if(intent?.getBooleanExtra("wake_detected",false)==true || intent?.action==Intent.ACTION_ASSIST){output.text="BABU: Haan, boliye. Main sun raha hoon.";say("Haan, boliye. Main sun raha hoon.");listen()}
  }
+ private fun panel():GradientDrawable=GradientDrawable().apply{shape=GradientDrawable.RECTANGLE;cornerRadius=26f;setColor(Color.argb(38,166,205,255));setStroke(1,Color.argb(65,178,220,255))}
+ private fun buttonBg():GradientDrawable=GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,intArrayOf(Color.rgb(31,117,157),Color.rgb(67,85,166))).apply{cornerRadius=22f}
+ private fun label(value:String,size:Float,color:Int=ink,bold:Boolean=false)=TextView(this).apply{text=value;textSize=size;setTextColor(color);if(bold)setTypeface(null,android.graphics.Typeface.BOLD)}
+ private fun card(title:String,subtitle:String?=null):LinearLayout{
+  val box=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(18,16,18,16);background=panel()}
+  box.addView(label(title,15f,cyan,true))
+  if(!subtitle.isNullOrBlank()){val sub=label(subtitle,11f,muted);sub.setPadding(0,4,0,10);box.addView(sub)}
+  return box
+ }
+ private fun add(parent:LinearLayout,v:View, bottom:Int=0){parent.addView(v,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT).apply{bottomMargin=bottom})}
+ private fun action(text:String,click:()->Unit)=Button(this).apply{this.text=text;textSize=12f;isAllCaps=false;setTextColor(Color.WHITE);background=buttonBg();minHeight=48;setPadding(14,8,14,8);setOnClickListener{click()}}
  private fun ui(){
-  val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;gravity=Gravity.CENTER_HORIZONTAL;setPadding(22,28,22,20);setBackgroundColor(0xFF080D18.toInt())}
-  val logo=TextView(this).apply{text="BABU";textSize=36f;gravity=Gravity.CENTER;setTextColor(0xFF73DFFF.toInt())}
-  val tagline=TextView(this).apply{text="YOUR ANDROID VOICE ASSISTANT";textSize=10f;gravity=Gravity.CENTER;setTextColor(0xFF9AAEC5.toInt())}
-  status=TextView(this).apply{text="Hybrid AI • Ready";gravity=Gravity.CENTER;setTextColor(0xFF9AAEC5.toInt());setPadding(0,20,0,10)}
-  output=TextView(this).apply{text="Namaste! Main BABU hoon. Aap bol sakte hain ya type kar sakte hain.";textSize=17f;gravity=Gravity.CENTER;setTextColor(-1);setPadding(8,18,8,18)}
-  input=EditText(this).apply{hint="Type a message…";setTextColor(-1);setHintTextColor(0xFF8494A8.toInt());setSingleLine(false);minLines=1;maxLines=3}
-  val send=Button(this).apply{text="SEND";setOnClickListener{val q=input.text.toString().trim();input.setText("");if(q.isNotEmpty())process(q)}}
-  val talk=Button(this).apply{text="🎙  TALK TO BABU";setOnClickListener{listen()}}
-  val key=Button(this).apply{text=if(SecureKeyStore.get(this@MainActivity).isNullOrBlank())"CONNECT ONLINE AI" else "ONLINE AI CONNECTED • CHANGE KEY";setOnClickListener{keyDialog()}}
-  val role=Button(this).apply{text="SET BABU AS DEFAULT ASSISTANT";setOnClickListener{requestAssistantRole()}}
-  val wake=Button(this).apply{text="ENABLE HEY BABU";setOnClickListener{if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){startForegroundService(Intent(this@MainActivity,WakeWordService::class.java));status.text="Wake listener starting…"}else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),41)}}
-  val stop=Button(this).apply{text="STOP WAKE LISTENING";setOnClickListener{stopService(Intent(this@MainActivity,WakeWordService::class.java));status.text="Wake listener stopped"}}
-  listOf(logo,tagline,status,output,input,send,talk,key,role,wake,stop).forEach{root.addView(it,LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,ViewGroup.LayoutParams.WRAP_CONTENT).apply{bottomMargin=7})}
-  setContentView(ScrollView(this).apply{addView(root)})
+  val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(18,22,18,26);background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(7,12,27),Color.rgb(13,26,49),Color.rgb(23,23,55)))}
+  val scroll=ScrollView(this).apply{clipToPadding=false;setPadding(0,0,0,10);addView(root)}
+  val hero=card("BABU  ✦","YOUR PERSONAL ANDROID ASSISTANT")
+  val logo=label("◉",34f,cyan,true).apply{gravity=Gravity.CENTER}
+  hero.addView(logo)
+  hero.addView(label("Talk naturally. Get things done.",13f,ink).apply{gravity=Gravity.CENTER;setPadding(0,4,0,10)})
+  status=label("●  Hybrid AI  •  Ready",12f,Color.rgb(129,231,194),true).apply{gravity=Gravity.CENTER;setPadding(0,6,0,0)}
+  hero.addView(status)
+  add(root,hero,14)
+  val chat=card("LIVE CONVERSATION","Your messages and BABU replies appear here")
+  output=label("Namaste! Main BABU hoon. Aap bol sakte hain ya type kar sakte hain.",16f,ink)
+  output.setPadding(0,10,0,8);chat.addView(output)
+  add(root,chat,14)
+  val compose=card("MESSAGE BABU","Type in Hindi, Hinglish or English")
+  input=EditText(this).apply{hint="Type a message…";setTextColor(ink);setHintTextColor(muted);textSize=15f;setPadding(14,12,14,12);minLines=1;maxLines=3;background=GradientDrawable().apply{cornerRadius=18f;setColor(Color.argb(32,5,12,28));setStroke(1,Color.argb(75,180,220,255))}}
+  add(compose,input,10)
+  add(compose,action("SEND MESSAGE  ➜"){val q=input.text.toString().trim();input.setText("");if(q.isNotEmpty())process(q)})
+  add(root,compose,14)
+  val voice=card("VOICE CONTROL","Speak to BABU or manage wake listening")
+  add(voice,action("🎙  TALK TO BABU"){listen()},9)
+  add(voice,action("ENABLE  “HEY BABU”"){if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){startForegroundService(Intent(this@MainActivity,WakeWordService::class.java));status.text="Wake listener starting…"}else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),41)},9)
+  add(voice,action("STOP WAKE LISTENING"){stopService(Intent(this@MainActivity,WakeWordService::class.java));status.text="Wake listener stopped"})
+  add(root,voice,14)
+  val ai=card("AI & INTELLIGENCE","Online AI connection and assistant integration")
+  add(ai,action(if(SecureKeyStore.get(this@MainActivity).isNullOrBlank())"CONNECT ONLINE AI" else "ONLINE AI CONNECTED  •  CHANGE KEY"){keyDialog()},9)
+  add(ai,action("SET AS DEFAULT ANDROID ASSISTANT"){requestAssistantRole()})
+  add(root,ai,14)
+  val footer=label("BABU  •  Designed for your phone",10f,muted).apply{gravity=Gravity.CENTER;setPadding(0,6,0,8)}
+  add(root,footer)
+  setContentView(scroll)
  }
  private fun requestAssistantRole(){
   if(Build.VERSION.SDK_INT<29){status.text="Default assistant selection is not available on this Android version.";return}
@@ -55,7 +88,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
  }
  override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){super.onActivityResult(requestCode,resultCode,data);if(requestCode==82)status.text=if(resultCode==RESULT_OK)"BABU selected as default assistant" else "Assistant role not changed"}
  private fun keyDialog(){
-  val field=EditText(this).apply{hint="Paste your API key here";inputType= android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD}
+  val field=EditText(this).apply{hint="Paste your API key here";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD}
   AlertDialog.Builder(this).setTitle("Connect online AI").setMessage("Key is encrypted on this phone. It is not saved in GitHub or inside the APK.").setView(field)
    .setPositiveButton("Save"){_,_->val k=field.text.toString().trim();if(k.length>15){SecureKeyStore.save(this,k);status.text="Online AI key saved securely";say("Online AI connected.")}else Toast.makeText(this,"Valid key enter karein",Toast.LENGTH_SHORT).show()}
    .setNegativeButton("Cancel",null).setNeutralButton("Remove key"){_,_->SecureKeyStore.clear(this);status.text="Online AI disconnected"}.show()
@@ -65,7 +98,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
   if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),41);return}
   sr?.destroy();sr=SpeechRecognizer.createSpeechRecognizer(this)
   sr?.setRecognitionListener(object:RecognitionListener{
-   override fun onReadyForSpeech(p:Bundle?){status.text="Listening…"}
+   override fun onReadyForSpeech(p:Bundle?){status.text="●  Listening…"}
    override fun onBeginningOfSpeech(){};override fun onRmsChanged(v:Float){};override fun onBufferReceived(b:ByteArray?){};override fun onEndOfSpeech(){status.text="Processing…"}
    override fun onError(e:Int){status.text="Voice input stopped. Tap to retry."}
    override fun onResults(b:Bundle?){val q=b?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty();if(q.isNotBlank())process(q)}
@@ -75,7 +108,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
   sr?.startListening(i)
  }
  private fun process(q:String){
-  output.text="You: $q";status.text="Thinking…"
+  output.text="YOU  •  $q";status.text="Thinking…"
   worker.execute{
    val local=AssistantCommands.tryCommand(this,q)
    val answer=if(local!=null)local else {
@@ -84,7 +117,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     else try{GroqClient.reply(key,q,ChatMemory.load(this))}catch(e:Exception){"Online AI error: "+(e.message?: "Connection failed")}
    }
    ChatMemory.add(this,"user",q);ChatMemory.add(this,"assistant",answer)
-   ui.post{output.text="You: $q\n\nBABU: $answer";status.text=if(answer.startsWith("Online AI error"))"Connection issue" else "Ready";say(answer)}
+   ui.post{output.text="YOU  •  $q\n\nBABU  ✦  $answer";status.text=if(answer.startsWith("Online AI error"))"Connection issue" else "●  Ready";say(answer)}
   }
  }
  private fun say(s:String){if(ready)tts?.speak(s,TextToSpeech.QUEUE_FLUSH,null,"babu")}
