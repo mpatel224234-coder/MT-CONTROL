@@ -72,6 +72,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(nameView)
         root.addView(actionButton("SET / CHANGE ASSISTANT NAME", Color.rgb(35, 57, 83)) { nameDialog() })
         root.addView(actionButton("CONNECT AI BRAIN  •  GEMINI", Color.rgb(35, 57, 83)) { apiKeyDialog() })
+        root.addView(actionButton("CHOOSE AGENT VOICE  •  MALE / FEMALE", Color.rgb(35, 57, 83)) { voiceDialog() })
 
         root.addView(label("VOICE CONSOLE", 11, cyan, true).apply { setPadding(0, 24, 0, 8) })
         talkButton = actionButton("●  TAP TO SPEAK", cyan) { startListening() }
@@ -112,8 +113,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     override fun onInit(status: Int) {
         ttsReady = status == TextToSpeech.SUCCESS
         if (ttsReady) {
-            tts?.language = Locale("hi", "IN")
             tts?.setSpeechRate(0.92f)
+            applySelectedVoice()
         }
     }
 
@@ -179,6 +180,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
                 val history = conversationHistory.takeLast(8).joinToString("\\n")
                 val instruction = """
 You are the conversational voice assistant inside MT CONTROL, a personal Android phone assistant.
+The selected agent persona is ${getSelectedGender()}. Use a naturally ${getSelectedGender()}-presenting conversational style without stereotypes.
 Understand Hindi, English and Hinglish. Reply naturally in the same language style as the user.
 Use recent conversation context. If the user asks what a voice assistant is, explain it simply.
 You may request only one supported action when the user clearly asks for a phone task.
@@ -273,6 +275,47 @@ User: $clean
         }
     }
 
+    private fun getSelectedGender(): String =
+        getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("agent_gender", "female") ?: "female"
+
+    private fun voiceDialog() {
+        val choices = arrayOf("Male voice / पुरुष", "Female voice / महिला")
+        val current = if (getSelectedGender() == "male") 0 else 1
+        AlertDialog.Builder(this)
+            .setTitle("Choose your agent voice")
+            .setMessage("Voice depends on the speech voices installed on your Android phone. If the selected voice is unavailable, Android default voice will be used.")
+            .setSingleChoiceItems(choices, current) { dialog, which ->
+                val gender = if (which == 0) "male" else "female"
+                getSharedPreferences("mt_control_settings", MODE_PRIVATE).edit().putString("agent_gender", gender).apply()
+                applySelectedVoice()
+                dialog.dismiss()
+                respond(if (gender == "male") "Male agent voice selected." else "Female agent voice selected.")
+            }
+            .setNegativeButton("Cancel", null)
+            .show()
+    }
+
+    private fun applySelectedVoice() {
+        val engine = tts ?: return
+        val gender = getSelectedGender()
+        val voices = engine.voices ?: emptySet()
+        val preferred = voices.filter { voice ->
+            val voiceName = voice.name.lowercase(Locale.ROOT)
+            val genderMatch = if (gender == "female") voiceName.contains("female") else
+                (voiceName.contains("male") && !voiceName.contains("female"))
+            genderMatch && (voice.locale.language == "hi" || voice.locale.language == "en")
+        }.sortedBy { if (it.locale.language == "hi") 0 else 1 }
+        val selected = preferred.firstOrNull()
+        if (selected != null) {
+            engine.voice = selected
+            engine.setLanguage(selected.locale)
+        } else {
+            engine.setLanguage(Locale("hi", "IN"))
+            runOnUiThread {
+                Toast.makeText(this, "Is phone ke TTS engine mein labelled " + gender + " voice nahi mili. Android Text-to-speech settings se voice install karein.", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
     private fun apiKeyDialog() {
         val input = EditText(this).apply {
             hint = "Gemini API key"
