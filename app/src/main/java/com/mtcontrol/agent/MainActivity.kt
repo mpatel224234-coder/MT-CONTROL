@@ -165,15 +165,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             respond("Pehle apne assistant ka naam save kijiye.")
             return
         }
+        val wakePrefix = Regex("^" + Regex.escape(name) + "[\\s,.:;!?-]*", RegexOption.IGNORE_CASE)
+        val clean = wakePrefix.replaceFirst(raw.trim(), "").trim().ifBlank { raw.trim() }
+        if (handleLocalCommand(clean)) return
+        if (handleLocalCommand(clean)) return
         val key = getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("groq_api_key", null)
         if (key.isNullOrBlank()) {
             transcriptView.text = "YOU\\n$raw\\n\\n$name\\nFree AI model connect karna baaki hai."
             respond("Mujhe AI brain se connect karne ke liye Connect Free AI Brain button mein Groq ki free-tier API key add karni hogi. Tab main normal baat ka jawab bhi de sakunga aur commands ka matlab samajh sakunga.")
             return
         }
-        val wakePrefix = Regex("^" + Regex.escape(name) + "[\\s,.:;!?-]*", RegexOption.IGNORE_CASE)
-        val clean = wakePrefix.replaceFirst(raw.trim(), "").trim().ifBlank { raw.trim() }
-        if (handleLocalCommand(clean)) return
+        if (key.isNullOrBlank()) {
+            transcriptView.text = "YOU\\n$raw\\n\\n$name\\nFree AI model connect karna baaki hai."
+            respond("Free AI chat ke liye Groq key connect karein. Phone ke built-in commands key ke bina bhi chalenge.")
+            return
+        }
         transcriptView.text = "YOU\\n$raw\\n\\n$name\\nThinking…"
         statusView.text = "FREE AI MODEL\\nThinking…"
         Thread {
