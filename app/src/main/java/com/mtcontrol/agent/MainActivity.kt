@@ -114,6 +114,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(actionButton("OPEN YOUTUBE", Color.rgb(35, 57, 83)) { executeCommand("YouTube kholo") })
         root.addView(actionButton("SCROLL DOWN", Color.rgb(35, 57, 83)) { executeCommand("scroll down") })
         root.addView(actionButton("GO BACK", Color.rgb(35, 57, 83)) { executeCommand("back") })
+        root.addView(actionButton("BATTERY STATUS", Color.rgb(35, 57, 83)) { executeCommand("battery") })
+        root.addView(actionButton("CURRENT TIME", Color.rgb(35, 57, 83)) { executeCommand("time kya hai") })
+        root.addView(actionButton("OPEN CAMERA", Color.rgb(35, 57, 83)) { executeCommand("camera kholo") })
+        root.addView(actionButton("OPEN MAPS", Color.rgb(35, 57, 83)) { executeCommand("maps kholo") })
+        root.addView(actionButton("OPEN PHONE SETTINGS", Color.rgb(35, 57, 83)) { executeCommand("phone settings kholo") })
         root.addView(label("Offline Hindi / English speech models download once. Groq AI chat needs internet and a user API key.", 10, muted, false).apply {
             setPadding(0, 18, 0, 0)
         })
