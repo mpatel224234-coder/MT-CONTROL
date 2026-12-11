@@ -34,7 +34,8 @@
         <service
             android:name=".WakeWordService"
             android:exported="false"
-            android:foregroundServiceType="microphone" />
+            android:foregroundServiceType="microphone"
+            android:stopWithTask="false" />
         <service
             android:name=".PhoneAccessibilityService"
             android:label="MT CONTROL Phone Control"
