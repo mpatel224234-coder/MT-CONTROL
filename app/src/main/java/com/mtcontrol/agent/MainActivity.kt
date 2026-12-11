@@ -72,8 +72,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(actionButton("SET / CHANGE ASSISTANT NAME", Color.rgb(35, 57, 83)) { nameDialog() })
         root.addView(actionButton("CONNECT FREE AI BRAIN  •  GROQ", Color.rgb(35, 57, 83)) { apiKeyDialog() })
         root.addView(actionButton("CHOOSE AGENT VOICE  •  MALE / FEMALE", Color.rgb(35, 57, 83)) { voiceDialog() })
-        root.addView(actionButton("ANDROID VOICE / TTS SETTINGS", Color.rgb(35, 57, 83)) {
-            runCatching { startActivity(Intent(Settings.ACTION_TTS_SETTINGS)) }
+        root.addView(actionButton("INSTALL / MANAGE VOICE DATA", Color.rgb(35, 57, 83)) {
+            runCatching { startActivity(Intent(TextToSpeech.Engine.ACTION_INSTALL_TTS_DATA)) }
                 .onFailure { toast("Text-to-speech settings is not available on this phone.") }
         })
         root.addView(actionButton("CHOOSE OFFLINE SPEECH LANGUAGE  •  HINDI / ENGLISH", Color.rgb(35, 57, 83)) { speechLanguageDialog() })
