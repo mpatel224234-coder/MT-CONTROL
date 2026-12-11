@@ -149,7 +149,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         }
         val wakePrefix = Regex("^" + Regex.escape(name) + "[\\s,.:;!?-]*", RegexOption.IGNORE_CASE)
         val command = wakePrefix.replaceFirst(originalCommand, "").trim().ifBlank { originalCommand }
-        transcriptView.text = "YOU\\n$originalCommand\\n\\n$name\\nWorking…"
+        transcriptView.text = "YOU\n$originalCommand\n\n$name\nWorking…"
         val c = command.lowercase(Locale.ROOT)
 
         when {
@@ -219,8 +219,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
 
     private fun respond(message: String) {
         val name = getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("assistant_name", "MT CONTROL") ?: "MT CONTROL"
-        transcriptView.text = "$name\\n$message"
-        statusView.text = "$name READY\\n$message"
+        transcriptView.text = "$name\n$message"
+        statusView.text = "$name READY\n$message"
         if (ttsReady) tts?.speak(message, TextToSpeech.QUEUE_FLUSH, null, "mt_reply")
         Toast.makeText(this, message, Toast.LENGTH_SHORT).show()
     }
