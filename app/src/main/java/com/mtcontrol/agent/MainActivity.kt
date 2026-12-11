@@ -4,7 +4,6 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.app.role.RoleManager
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
 import android.os.Build
@@ -50,10 +49,10 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
  private fun ui(){
   val root=LinearLayout(this).apply{orientation=LinearLayout.VERTICAL;setPadding(18,22,18,26);background=GradientDrawable(GradientDrawable.Orientation.TL_BR,intArrayOf(Color.rgb(7,12,27),Color.rgb(13,26,49),Color.rgb(23,23,55)))}
   val scroll=ScrollView(this).apply{clipToPadding=false;setPadding(0,0,0,10);addView(root)}
-  val hero=card("BABU  ✦","YOUR PERSONAL ANDROID ASSISTANT")
+  val hero=card("BABU  ✦","ONLINE AI VOICE ASSISTANT")
   val logo=label("◉",34f,cyan,true).apply{gravity=Gravity.CENTER}
   hero.addView(logo)
-  hero.addView(label("Talk naturally. Get things done.",13f,ink).apply{gravity=Gravity.CENTER;setPadding(0,4,0,10)})
+  hero.addView(label("Chat, ask questions, and learn online.",13f,ink).apply{gravity=Gravity.CENTER;setPadding(0,4,0,10)})
   status=label("●  Online AI  •  Ready",12f,Color.rgb(129,231,194),true).apply{gravity=Gravity.CENTER;setPadding(0,6,0,0)}
   hero.addView(status)
   add(root,hero,14)
@@ -73,20 +72,11 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
   add(root,voice,14)
   val ai=card("ONLINE AI","Cloud AI connection • Internet required for intelligent replies")
   add(ai,action(if(SecureKeyStore.get(this@MainActivity).isNullOrBlank())"CONNECT ONLINE AI" else "ONLINE AI CONNECTED  •  CHANGE KEY"){keyDialog()},9)
-  add(ai,action("SET AS DEFAULT ANDROID ASSISTANT"){requestAssistantRole()})
   add(root,ai,14)
   val footer=label("BABU  •  Designed for your phone",10f,muted).apply{gravity=Gravity.CENTER;setPadding(0,6,0,8)}
   add(root,footer)
   setContentView(scroll)
  }
- private fun requestAssistantRole(){
-  if(Build.VERSION.SDK_INT<29){status.text="Default assistant selection is not available on this Android version.";return}
-  val manager=getSystemService(RoleManager::class.java)
-  if(!manager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)){status.text="Android assistant role is unavailable on this device.";return}
-  if(manager.isRoleHeld(RoleManager.ROLE_ASSISTANT)){status.text="BABU is already the default assistant.";return}
-  startActivityForResult(manager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT),82)
- }
- override fun onActivityResult(requestCode:Int,resultCode:Int,data:Intent?){super.onActivityResult(requestCode,resultCode,data);if(requestCode==82)status.text=if(resultCode==RESULT_OK)"BABU selected as default assistant" else "Assistant role not changed"}
  private fun keyDialog(){
   val field=EditText(this).apply{hint="Paste your API key here";inputType=android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD}
   AlertDialog.Builder(this).setTitle("Connect online AI").setMessage("Key is encrypted on this phone. It is not saved in GitHub or inside the APK.").setView(field)
@@ -110,12 +100,9 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
  private fun process(q:String){
   output.text="YOU  •  $q";status.text="Thinking…"
   worker.execute{
-   val local=AssistantCommands.tryCommand(this,q)
-   val answer=if(local!=null)local else {
-    val key=SecureKeyStore.get(this)
-    if(key.isNullOrBlank())"Online AI connect karne ke liye CONNECT ONLINE AI dabakar apni API key save karein. Offline basic commands abhi bhi kaam karte hain."
-    else try{GroqClient.reply(key,q,ChatMemory.load(this))}catch(e:Exception){"Online AI error: "+(e.message?: "Connection failed")}
-   }
+   val key=SecureKeyStore.get(this)
+   val answer=if(key.isNullOrBlank())"Online AI connect karne ke liye CONNECT ONLINE AI dabakar apni API key save karein."
+   else try{GroqClient.reply(key,q,ChatMemory.load(this))}catch(e:Exception){"Online AI error: "+(e.message?: "Connection failed")}
    ChatMemory.add(this,"user",q);ChatMemory.add(this,"assistant",answer)
    ui.post{output.text="YOU  •  $q\n\nBABU  ✦  $answer";status.text=if(answer.startsWith("Online AI error"))"Online connection issue" else "●  Online AI • Ready";say(answer)}
   }
