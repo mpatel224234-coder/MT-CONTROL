@@ -9,6 +9,7 @@ import android.provider.Settings
 import android.view.accessibility.AccessibilityNodeInfo
 import android.view.accessibility.AccessibilityEvent
 import android.os.Bundle
+import android.text.InputType
 import java.util.Locale
 
 class PhoneAccessibilityService : AccessibilityService() {
@@ -45,7 +46,7 @@ class PhoneAccessibilityService : AccessibilityService() {
 
     private fun collectVisibleText(node: AccessibilityNodeInfo, output: MutableList<String>, depth: Int = 0) {
         if (depth > 24 || output.size >= 160) return
-        val label = node.text?.toString()?.trim().orEmpty()
+        val label = if (node.isPassword) "••••••" else node.text?.toString()?.trim().orEmpty()
         val description = node.contentDescription?.toString()?.trim().orEmpty()
         if (label.isNotBlank()) output.add(label)
         if (description.isNotBlank() && description != label) output.add(description)
@@ -82,6 +83,18 @@ class PhoneAccessibilityService : AccessibilityService() {
         val root = rootInActiveWindow ?: return false
         val focused = root.findFocus(AccessibilityNodeInfo.FOCUS_INPUT) ?: return false
         if (!focused.isEditable || !focused.isEnabled || focused.isPassword) return false
+        val inputClass = focused.inputType and InputType.TYPE_MASK_CLASS
+        if (inputClass != 0 && inputClass != InputType.TYPE_CLASS_TEXT) return false
+        val fieldDescription = listOfNotNull(
+            focused.hintText?.toString(),
+            focused.contentDescription?.toString()
+        ).joinToString(" ").lowercase(Locale.ROOT)
+        val sensitiveFieldTerms = listOf(
+            "password", "passcode", "pin", "otp", "verification code", "one-time code",
+            "card number", "account number", "bank", "amount", "payment", "phone number",
+            "पासवर्ड", "पिन", "ओटीपी", "सत्यापन कोड", "कार्ड नंबर", "खाता नंबर", "रकम", "भुगतान", "फोन नंबर"
+        )
+        if (sensitiveFieldTerms.any { fieldDescription.contains(it) }) return false
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, value)
         }
