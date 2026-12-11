@@ -149,6 +149,21 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
             toast("Notification permission allow karke button dobara dabayein.")
             return
         }
+        val language = selectedSpeechLanguage()
+        if (!OfflineSpeechEngine.isModelInstalled(this, language)) {
+            val size = if (language == "hi") "about 42 MB" else "about 36 MB"
+            AlertDialog.Builder(this)
+                .setTitle("Download offline wake-listener model?")
+                .setMessage("The background listener needs the selected speech model ($size). It downloads once and then listens offline. Wi-Fi is recommended.")
+                .setNegativeButton("Not now", null)
+                .setPositiveButton("Download & start") { _, _ -> launchWakeWordService() }
+                .show()
+            return
+        }
+        launchWakeWordService()
+    }
+
+    private fun launchWakeWordService() {
         val serviceIntent = Intent(this, WakeWordService::class.java)
         if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
         toast("Background voice listener starting. A persistent notification will remain visible.")
