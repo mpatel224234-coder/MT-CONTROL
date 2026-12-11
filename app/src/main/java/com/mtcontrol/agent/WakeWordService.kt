@@ -87,7 +87,7 @@ class WakeWordService : Service() {
                         awaitingCommand = false
                         runCommand(phrase)
                     }
-                    handler.postDelayed({ listenAgain() }, 650L)
+                    handler.postDelayed({ listenAgain() }, 1800L)
                 }
             },
             onError = { _ ->
@@ -156,7 +156,7 @@ class WakeWordService : Service() {
                 c.contains("wifi") || c.contains("wi-fi") || c.contains("वाईफाई") -> openSystemPage(Intent(Settings.ACTION_WIFI_SETTINGS), "Wi-Fi settings")
                 c.contains("bluetooth") || c.contains("ब्लूटूथ") -> openSystemPage(Intent(Settings.ACTION_BLUETOOTH_SETTINGS), "Bluetooth settings")
                 c.contains("camera") || c.contains("कैमरा") -> openSystemPage(Intent("android.media.action.IMAGE_CAPTURE"), "Camera")
-                c.contains("calculator") || c.contains("कैलकुलेटर") -> openSystemPage(Intent(Intent.CATEGORY_APP_CALCULATOR).addCategory(Intent.CATEGORY_DEFAULT).setAction(Intent.ACTION_MAIN), "Calculator")
+                c.contains("calculator") || c.contains("कैलकुलेटर") -> openSystemPage(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALCULATOR), "Calculator")
                 c.contains("timer") || c.contains("टाइमर") -> {
                     val minutes = Regex("(\\d{1,3})").find(c)?.groupValues?.get(1)?.toIntOrNull() ?: 1
                     openSystemPage(Intent(AlarmClock.ACTION_SET_TIMER).putExtra(AlarmClock.EXTRA_LENGTH, minutes * 60).putExtra(AlarmClock.EXTRA_SKIP_UI, false), "Timer")
