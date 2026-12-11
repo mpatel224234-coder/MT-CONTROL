@@ -7,10 +7,12 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.os.Bundle
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.provider.AlarmClock
 import android.speech.tts.TextToSpeech
 import android.graphics.Color
 import android.graphics.Typeface
@@ -358,6 +360,86 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
     private fun handleLocalCommand(command: String): Boolean {
         val c = command.lowercase(Locale.ROOT).trim()
         val volumeMatch = Regex(".*(?:volume|आवाज़|आवाज).*?(\\d{1,3})\\s*%?.*").matchEntire(c)
+        val timerMatch = Regex(".*?(\\d{1,3})\\s*(?:minutes?|mins?|min|मिनट).*", RegexOption.IGNORE_CASE).matchEntire(c)
+        val alarmMatch = Regex(".*?(\\d{1,2})[:.]([0-5]\\d).*").matchEntire(c)
+        when {
+            c.contains("what time") || c.contains("time kya") || c.contains("समय") || c.contains("कितने बजे") -> {
+                respond("Abhi " + java.text.SimpleDateFormat("hh:mm a", Locale.getDefault()).format(java.util.Date()) + " ho rahe hain.")
+                return true
+            }
+            c.contains("today date") || c.contains("aaj ki date") || c.contains("आज की तारीख") || c == "date" -> {
+                respond("Aaj " + java.text.SimpleDateFormat("EEEE, dd MMMM yyyy", Locale("hi", "IN")).format(java.util.Date()) + " hai.")
+                return true
+            }
+            c.contains("battery") || c.contains("बैटरी") -> {
+                val manager = getSystemService(BATTERY_SERVICE) as BatteryManager
+                val level = manager.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY)
+                respond(if (level >= 0) "Battery " + level + " percent hai." else "Battery status abhi read nahi ho pa raha.")
+                return true
+            }
+            c.contains("timer") || c.contains("टाइमर") -> {
+                val minutes = timerMatch?.groupValues?.get(1)?.toIntOrNull()
+                if (minutes != null && minutes in 1..5999) {
+                    val intent = Intent(AlarmClock.ACTION_SET_TIMER)
+                        .putExtra(AlarmClock.EXTRA_LENGTH, minutes * 60)
+                        .putExtra(AlarmClock.EXTRA_MESSAGE, "MT CONTROL timer")
+                        .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                    runCatching { startActivity(intent); respond(minutes.toString() + " minute ka timer Clock mein review karne ke liye khol diya.") }
+                        .onFailure { respond("Is phone par Clock timer open nahi ho paya.") }
+                } else respond("Kitne minute ka timer chahiye? Jaise: 10 minute timer lagao.")
+                return true
+            }
+            c.contains("alarm") || c.contains("अलार्म") -> {
+                val hour = alarmMatch?.groupValues?.get(1)?.toIntOrNull()
+                val minute = alarmMatch?.groupValues?.get(2)?.toIntOrNull()
+                if (hour != null && minute != null && hour in 0..23 && minute in 0..59) {
+                    val intent = Intent(AlarmClock.ACTION_SET_ALARM)
+                        .putExtra(AlarmClock.EXTRA_HOUR, hour)
+                        .putExtra(AlarmClock.EXTRA_MINUTES, minute)
+                        .putExtra(AlarmClock.EXTRA_MESSAGE, "MT CONTROL alarm")
+                        .putExtra(AlarmClock.EXTRA_SKIP_UI, false)
+                    runCatching { startActivity(intent); respond("Clock mein alarm review karne ke liye khol diya.") }
+                        .onFailure { respond("Alarm app open nahi ho paya.") }
+                } else respond("Alarm ka time batayein, jaise 7:30 alarm lagao.")
+                return true
+            }
+            c.contains("calculator") || c.contains("कैलकुलेटर") -> {
+                runCatching { startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_CALCULATOR)); respond("Calculator khol diya.") }
+                    .onFailure { respond("Calculator app nahi mila.") }
+                return true
+            }
+            c.contains("camera") || c.contains("कैमरा") -> {
+                runCatching { startActivity(Intent("android.media.action.IMAGE_CAPTURE")); respond("Camera khol raha hoon.") }
+                    .onFailure { respond("Camera app open nahi ho paya.") }
+                return true
+            }
+            c.contains("wifi settings") || c.contains("wi-fi settings") || c.contains("वाईफाई सेटिंग") -> {
+                runCatching { startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)); respond("Wi-Fi settings khol di.") }
+                    .onFailure { respond("Wi-Fi settings open nahi ho paayi.") }
+                return true
+            }
+            c.contains("bluetooth settings") || c.contains("ब्लूटूथ सेटिंग") -> {
+                runCatching { startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)); respond("Bluetooth settings khol di.") }
+                    .onFailure { respond("Bluetooth settings open nahi ho paayi.") }
+                return true
+            }
+            c.contains("phone settings") || c == "settings" || c.contains("सेटिंग खोलो") -> {
+                runCatching { startActivity(Intent(Settings.ACTION_SETTINGS)); respond("Phone settings khol di.") }
+                    .onFailure { respond("Settings open nahi ho paayi.") }
+                return true
+            }
+            c.contains("maps") || c.contains("map kholo") || c.contains("नक्शा") -> {
+                val query = command.replace(Regex("(?i)(open|kholo|maps|map|नक्शा|दिखाओ)"), "").trim()
+                val uri = if (query.isBlank()) Uri.parse("geo:0,0?q=") else Uri.parse("geo:0,0?q=" + Uri.encode(query))
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW, uri)); respond(if (query.isBlank()) "Maps khol raha hoon." else "Maps par " + query + " dhoondh raha hoon.") }
+                    .onFailure { respond("Maps app available nahi hai.") }
+                return true
+            }
+            c.contains("calendar") || c.contains("कैलेंडर") -> {
+                runCatching { startActivity(Intent(Intent.ACTION_VIEW).setData(android.provider.CalendarContract.CONTENT_URI)); respond("Calendar khol diya.") }
+                    .onFailure { respond("Calendar app open nahi ho paaya.") }
+                return true
+            }
         when {
             c.matches(Regex(".*\\b(back|go back|पीछे जाओ|वापस जाओ)\\b.*")) -> {
                 respond(if (PhoneAccessibilityService.perform(PhoneAccessibilityService.ACTION_BACK)) "Back kar diya." else "Phone Control Accessibility enable kijiye.")
