@@ -29,6 +29,10 @@
         </activity>
 
         <service
+            android:name=".WakeWordService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <service
             android:name=".PhoneAccessibilityService"
             android:label="MT CONTROL Phone Control"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
