@@ -54,7 +54,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
   val logo=label("◉",34f,cyan,true).apply{gravity=Gravity.CENTER}
   hero.addView(logo)
   hero.addView(label("Talk naturally. Get things done.",13f,ink).apply{gravity=Gravity.CENTER;setPadding(0,4,0,10)})
-  status=label("●  Hybrid AI  •  Ready",12f,Color.rgb(129,231,194),true).apply{gravity=Gravity.CENTER;setPadding(0,6,0,0)}
+  status=label("●  Online AI  •  Ready",12f,Color.rgb(129,231,194),true).apply{gravity=Gravity.CENTER;setPadding(0,6,0,0)}
   hero.addView(status)
   add(root,hero,14)
   val chat=card("LIVE CONVERSATION","Your messages and BABU replies appear here")
@@ -71,7 +71,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
   add(voice,action("ENABLE  “HEY BABU”"){if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)==PackageManager.PERMISSION_GRANTED){startForegroundService(Intent(this@MainActivity,WakeWordService::class.java));status.text="Wake listener starting…"}else requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO),41)},9)
   add(voice,action("STOP WAKE LISTENING"){stopService(Intent(this@MainActivity,WakeWordService::class.java));status.text="Wake listener stopped"})
   add(root,voice,14)
-  val ai=card("AI & INTELLIGENCE","Online AI connection and assistant integration")
+  val ai=card("ONLINE AI","Cloud AI connection • Internet required for intelligent replies")
   add(ai,action(if(SecureKeyStore.get(this@MainActivity).isNullOrBlank())"CONNECT ONLINE AI" else "ONLINE AI CONNECTED  •  CHANGE KEY"){keyDialog()},9)
   add(ai,action("SET AS DEFAULT ANDROID ASSISTANT"){requestAssistantRole()})
   add(root,ai,14)
@@ -117,7 +117,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     else try{GroqClient.reply(key,q,ChatMemory.load(this))}catch(e:Exception){"Online AI error: "+(e.message?: "Connection failed")}
    }
    ChatMemory.add(this,"user",q);ChatMemory.add(this,"assistant",answer)
-   ui.post{output.text="YOU  •  $q\n\nBABU  ✦  $answer";status.text=if(answer.startsWith("Online AI error"))"Connection issue" else "●  Ready";say(answer)}
+   ui.post{output.text="YOU  •  $q\n\nBABU  ✦  $answer";status.text=if(answer.startsWith("Online AI error"))"Online connection issue" else "●  Online AI • Ready";say(answer)}
   }
  }
  private fun say(s:String){if(ready)tts?.speak(s,TextToSpeech.QUEUE_FLUSH,null,"babu")}
