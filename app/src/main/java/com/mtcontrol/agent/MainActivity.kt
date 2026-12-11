@@ -626,9 +626,15 @@ Do not initiate calls, messages, purchases, payments, deletion, or security chan
 
     private fun updateStatus() {
         val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-        val service = PhoneAccessibilityService.isEnabled(this)
+        val accessibility = PhoneAccessibilityService.isEnabled(this)
+        val aiReady = !getSharedPreferences("mt_control_settings", MODE_PRIVATE).getString("groq_api_key", null).isNullOrBlank()
+        val lang = selectedSpeechLanguage()
+        val speechReady = OfflineSpeechEngine.isModelInstalled(this, lang)
         statusView.text = "MICROPHONE: ${if (mic) "ALLOWED" else "NOT ALLOWED"}" +
-            "\nPHONE CONTROL: ${if (service) "ENABLED" else "NOT ENABLED"}"
+            "\nPHONE CONTROL: ${if (accessibility) "ENABLED" else "NOT ENABLED"}" +
+            "\nOFFLINE SPEECH: ${if (speechReady) "READY" else "MODEL DOWNLOAD NEEDED"}" +
+            "\nFREE AI CHAT: ${if (aiReady) "CONNECTED" else "NOT CONFIGURED"}" +
+            "\nBACKGROUND LISTENER: ${if (WakeWordService.isRunning) "ON" else "OFF"}"
     }
 
     private fun label(value: String, size: Int, color: Int, bold: Boolean) = TextView(this).apply {
