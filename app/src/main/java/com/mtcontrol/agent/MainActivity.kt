@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioManager
 import android.os.Bundle
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
@@ -76,6 +77,7 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         root.addView(actionButton("CONNECT FREE AI BRAIN  •  GROQ", Color.rgb(35, 57, 83)) { apiKeyDialog() })
         root.addView(actionButton("CHOOSE AGENT VOICE  •  MALE / FEMALE", Color.rgb(35, 57, 83)) { voiceDialog() })
         root.addView(actionButton("CHOOSE OFFLINE SPEECH LANGUAGE  •  HINDI / ENGLISH", Color.rgb(35, 57, 83)) { speechLanguageDialog() })
+        root.addView(actionButton("START / STOP BACKGROUND WAKE LISTENER", Color.rgb(35, 57, 83)) { toggleWakeWordListener() })
 
         root.addView(label("VOICE CONSOLE", 11, cyan, true).apply { setPadding(0, 24, 0, 8) })
         talkButton = actionButton("●  TAP TO SPEAK", cyan) { startListening() }
@@ -106,6 +108,44 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
         refreshName()
         updateStatus()
         maybeAskForName()
+        handleWakeCommandIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent?) {
+        super.onNewIntent(intent)
+        if (intent != null) {
+            setIntent(intent)
+            handleWakeCommandIntent(intent)
+        }
+    }
+
+    private fun handleWakeCommandIntent(source: Intent?) {
+        val command = source?.getStringExtra(WakeWordService.EXTRA_WAKE_COMMAND)?.trim().orEmpty()
+        if (command.isNotBlank()) {
+            source.removeExtra(WakeWordService.EXTRA_WAKE_COMMAND)
+            executeCommand(command)
+        }
+    }
+
+    private fun toggleWakeWordListener() {
+        if (WakeWordService.isRunning) {
+            stopService(Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_STOP))
+            toast("Background wake listener stopped.")
+            return
+        }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.RECORD_AUDIO), 101)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 102)
+            toast("Notification permission allow karke button dobara dabayein.")
+            return
+        }
+        val serviceIntent = Intent(this, WakeWordService::class.java)
+        if (Build.VERSION.SDK_INT >= 26) startForegroundService(serviceIntent) else startService(serviceIntent)
+        toast("Background voice listener starting. A persistent notification will remain visible.")
     }
 
     override fun onResume() {
