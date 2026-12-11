@@ -262,8 +262,8 @@ class MainActivity : Activity(), TextToSpeech.OnInitListener {
     private fun updateStatus() {
         val mic = checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         val service = PhoneAccessibilityService.isEnabled(this)
-        statusView.text = "MICROPHONE: " + if (mic) "ALLOWED" else "NOT ALLOWED" +
-            "\nPHONE CONTROL: " + if (service) "ENABLED" else "NOT ENABLED"
+        statusView.text = "MICROPHONE: ${if (mic) "ALLOWED" else "NOT ALLOWED"}" +
+            "\nPHONE CONTROL: ${if (service) "ENABLED" else "NOT ENABLED"}"
     }
 
     private fun label(value: String, size: Int, color: Int, bold: Boolean) = TextView(this).apply {
