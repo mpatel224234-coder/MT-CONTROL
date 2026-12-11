@@ -1,22 +1,49 @@
 # MT CONTROL
 
-**MT CONTROL** is a planned Android personal AI voice agent for Hindi and English.
+MT CONTROL is an Android personal voice assistant project focused on Hindi and English voice interaction and user-authorized phone control.
 
-## Product direction
-- User-defined assistant name and voice.
-- Hindi, English and Hinglish speech interaction.
-- Natural-language intent detection, context and multi-step task planning.
-- User-authorized Android Accessibility integration for screen navigation.
-- Voice responses and task-result verification.
-- Background operation using Android-compliant foreground services where permitted.
+## Implemented in the current source
 
-## Current milestone: 0.1.1 — assistant identity setup
-The dashboard now lets the user save and change a personal assistant name. After microphone permission and Accessibility access are both enabled, the app offers the first-time name setup. The name is stored locally in app preferences and remains available after relaunch.
+- Assistant name can be selected and changed; saved locally.
+- Male/female voice preference can be selected. Actual voice availability depends on installed Android TTS voices.
+- Offline Vosk speech recognition for Hindi and Indian English. The selected language model is downloaded once after user confirmation and then runs locally.
+- Android system Text-to-Speech replies.
+- Optional Groq-hosted AI chat using the OpenAI-compatible `openai/gpt-oss-20b` endpoint. A user-supplied Groq API key and internet connection are required for free-form AI chat; free-tier limits apply. No shared API key is embedded in the app.
+- Basic local commands for media volume, opening apps, YouTube/Google search, Back, Home and scrolling.
+- Accessibility features for reading visible screen text, swiping, typing into an already-focused non-password field, and tapping visible non-sensitive text.
+- Accessibility tap actions are blocked on Android permission-controller/package-installer screens and for common sensitive-action labels. This is a safety guard, not a guarantee that every app's UI can be classified correctly.
 
-The saved name is not yet connected to wake-word detection or voice-command routing. The NLP engine, speech pipeline, wake-word detection, task planner and action executor are **not implemented yet**. Background microphone availability is subject to Android version, permissions, battery policy and foreground-service restrictions; uninterrupted always-on listening is not guaranteed.
+## Not yet complete
+
+- A fully offline conversational LLM is not bundled.
+- Always-on wake-word listening across apps is not implemented.
+- The AI planner does not yet reliably execute arbitrary multi-step workflows or verify every result.
+- Screen understanding is limited to text exposed by Android Accessibility; canvas/video/game content and inaccessible controls cannot be understood.
+- Automated messaging, calls, payments, purchases, account/security changes and deletion are not implemented.
+- The app has not yet been runtime-tested on the target phone. CI build success alone does not prove device compatibility.
+
+## Offline speech models
+
+The first use of each speech language requires a one-time download:
+- Hindi small Vosk model: approximately 42 MB.
+- Indian English small Vosk model: approximately 36 MB.
+
+After download, speech recognition for that selected model works without internet. Model files are stored in the app's private files directory. Vosk small models can use several hundred MB of RAM while running, so performance depends on the phone.
+
+## Permissions and privacy
+
+- Microphone permission is requested by Android and must be granted by the user.
+- Accessibility access must be enabled manually in Android Settings.
+- AI chat sends the text prompt and limited recent conversation context to Groq when the user has configured a key.
+- Screen reading and local commands are processed on-device. Do not enter passwords or sensitive personal data into the assistant.
+- Sensitive actions must remain user-confirmed and must not be executed silently.
 
 ## Build
-Run `gradle assembleDebug` with JDK 17 and Android SDK installed, or trigger the **MT CONTROL Android Build** workflow from GitHub Actions.
 
-## Safety and privacy
-Screen access and microphone use require explicit user permission. Sensitive actions such as sending messages, placing calls, purchases or deleting data must require confirmation. The app should process only what is necessary for the user's requested task.
+Use JDK 17 and Android SDK 35, then run:
+
+```bash
+gradle --no-daemon assembleDebug
+```
+
+Or use the **MT CONTROL Android Build** GitHub Actions workflow.
