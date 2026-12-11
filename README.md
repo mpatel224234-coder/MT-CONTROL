@@ -9,7 +9,7 @@ MT CONTROL is an Android personal voice assistant project focused on Hindi and E
 - Offline Vosk speech recognition for Hindi and Indian English. The selected language model is downloaded once after user confirmation and then runs locally.
 - Optional background assistant-name detection through an Android microphone foreground service. It keeps a persistent notification, listens with the selected offline model, and posts a notification when the chosen assistant name is heard; the user taps that notification to open the app and continue.
 - Android system Text-to-Speech replies.
-- Optional Groq-hosted AI chat using the OpenAI-compatible `openai/gpt-oss-20b` endpoint. A user-supplied Groq API key and internet connection are required for free-form AI chat; free-tier limits apply. No shared API key is embedded in the app.
+- Optional Groq-hosted AI chat using the OpenAI-compatible `openai/gpt-oss-20b` endpoint. A user-supplied Groq API key and internet connection are required for free-form AI chat; free-tier limits apply. The key is encrypted at rest with an AES-GCM key held by Android Keystore; older plaintext app settings are migrated on first read. No shared API key is embedded in the app.
 - Basic local commands for media volume, opening apps, YouTube/Google search, Back, Home and scrolling.
 - Accessibility features for reading visible screen text, swiping, typing into an already-focused non-password field, and tapping visible non-sensitive text.
 - Accessibility tap actions are blocked on Android permission-controller/package-installer screens and for common sensitive-action labels. This is a safety guard, not a guarantee that every app's UI can be classified correctly.
@@ -18,7 +18,7 @@ MT CONTROL is an Android personal voice assistant project focused on Hindi and E
 
 - A fully offline conversational LLM is not bundled.
 - The background listener is not a low-power dedicated wake-word engine: it continuously runs offline speech recognition while enabled, may use noticeable battery/RAM, and only opens a notification when the assistant name is detected. It does not autonomously complete commands while the app is closed.
-- The AI planner does not yet reliably execute arbitrary multi-step workflows or verify every result.
+- The AI planner supports a limited list of app/navigation actions. It stops the remaining plan when a step reports failure, but it does not yet independently verify every resulting screen or reliably execute arbitrary workflows.
 - Screen understanding is limited to text exposed by Android Accessibility; canvas/video/game content and inaccessible controls cannot be understood.
 - Automated messaging, calls, payments, purchases, account/security changes and deletion are not implemented.
 - The app has not yet been runtime-tested on the target phone. CI build success alone does not prove device compatibility.
